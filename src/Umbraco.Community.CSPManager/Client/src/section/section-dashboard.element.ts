@@ -111,8 +111,18 @@ export class UmbCspSectionDashboardElement extends UmbElementMixin(LitElement) {
         margin-bottom: var(--uui-size-space-6);
       }
 
+      /* The cards share the row's height: a column that fills the card keeps every button on its bottom edge. */
       .card-content {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        box-sizing: border-box;
         padding: var(--uui-size-space-4);
+      }
+
+      .card-content uui-button {
+        margin-top: auto;
+        align-self: flex-start;
       }
 
       .card-content h3 {
