@@ -41,8 +41,8 @@ export class UmbCspDefinitionContext extends UmbContextBase {
 		return await this.#repository.getEffective(contentKey, culture);
 	}
 
-	async deleteNodePolicy(id: string) {
-		return await this.#repository.delete(id);
+	async getInherited(contentKey: string, culture?: string | null) {
+		return await this.#repository.getInherited(contentKey, culture);
 	}
 }
 

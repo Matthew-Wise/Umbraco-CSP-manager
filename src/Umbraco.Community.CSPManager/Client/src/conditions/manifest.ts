@@ -7,4 +7,10 @@ export const manifests: Array<UmbExtensionManifest> = [
 		alias: CspConstants.nodePolicy.conditionAlias,
 		api: () => import('./node-policy.condition.js'),
 	},
+	{
+		type: 'condition',
+		name: 'CSP Node Policy Entity Condition',
+		alias: CspConstants.nodePolicy.entityConditionAlias,
+		api: () => import('./node-policy-entity.condition.js'),
+	},
 ];

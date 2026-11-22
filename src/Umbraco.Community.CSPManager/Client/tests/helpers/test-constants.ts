@@ -30,6 +30,7 @@ export const DashboardButtons = {
 export const EntityActions = {
 	import: "Import...",
 	addNodePolicy: "Add Node Policy",
+	delete: "Delete…",
 } as const;
 
 /**

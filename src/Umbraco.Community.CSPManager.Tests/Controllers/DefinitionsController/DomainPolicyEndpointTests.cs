@@ -104,6 +104,7 @@ internal class DomainPolicyEndpointTests : CspManagementApiTest<DefinitionsContr
 			("GET Definitions?contentKey", () => Client.GetAsync(DefinitionsUrl(x => x.GetDefinition(false, _siteA.Key, null, CancellationToken.None)))),
 			("GET Definitions/{id}", () => Client.GetAsync(DefinitionsUrl(x => x.GetDefinitionById(policy.Id, CancellationToken.None)))),
 			("GET Definitions/effective", () => Client.GetAsync(DefinitionsUrl(x => x.GetEffectiveDefinition(_siteA.Key, null, CancellationToken.None)))),
+			("GET Definitions/inherited", () => Client.GetAsync(DefinitionsUrl(x => x.GetInheritedDefinition(_siteA.Key, null, CancellationToken.None)))),
 			("GET Definitions/node-policies", () => Client.GetAsync(DefinitionsUrl(x => x.GetNodePolicies(CancellationToken.None)))),
 			("GET Definitions/draft", () => Client.GetAsync(DraftUrl(_siteB.Key))),
 			("POST Definitions/create-from-frontend", () => Client.PostAsync(DefinitionsUrl(x => x.CreateFromFrontend(_siteB.Key, null, CspPolicyInheritance.Replace, CspPolicyScope.Descendants, CancellationToken.None)), null)),
@@ -535,6 +536,97 @@ internal class DomainPolicyEndpointTests : CspManagementApiTest<DefinitionsContr
 			Assert.That(effective.Sources.Select(s => s.Source), Is.EqualTo(new[] { "site-a.example.com", "maps.example.com" }));
 			Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
 			Assert.That(stored!.Sources.Select(s => s.Source), Is.EqualTo(new[] { "maps.example.com" }));
+		});
+	}
+
+	private Task<CspDefinition> SaveNodePolicyAsync(Guid contentKey, string? culture, CspPolicyInheritance inheritance, string source)
+		=> _cspService.SaveCspDefinitionAsync(new CspDefinition
+		{
+			ContentKey = contentKey,
+			Culture = culture,
+			Inheritance = inheritance,
+			Enabled = true,
+			Sources = [new CspDefinitionSource { Source = source, Directives = [Constants.Directives.ScriptSource] }]
+		}, CancellationToken.None);
+
+	private async Task<CspApiDefinition> GetInheritedAsync(Guid contentKey, string? culture)
+		=> await ReadDefinitionAsync(await Client.GetAsync(DefinitionsUrl(x => x.GetInheritedDefinition(contentKey, culture, CancellationToken.None))));
+
+	// What a policy inherits is what a request gets from the policies that come after it: never
+	// the policy itself, whether it exists yet or not.
+	[Test]
+	public async Task GetInheritedDefinition_ReturnsWhatThePolicyOfANodeAndCultureAddsTo()
+	{
+		await _cspService.SaveCspDefinitionAsync(new CspDefinition
+		{
+			Id = Constants.DefaultFrontEndId,
+			Enabled = true,
+			Sources = [new CspDefinitionSource { Source = "frontend.example.com", Directives = [Constants.Directives.ScriptSource] }]
+		}, CancellationToken.None);
+		var siteA = await SaveNodePolicyAsync(_siteA.Key, null, CspPolicyInheritance.Replace, "site-a.example.com");
+		var pageAllCultures = await SaveNodePolicyAsync(_pageA.Key, null, CspPolicyInheritance.Extend, "page.example.com");
+		await SaveNodePolicyAsync(_pageA.Key, "fr-FR", CspPolicyInheritance.Extend, "maps.example.com");
+		await AuthenticateAsAdminAsync();
+
+		var byFrenchPolicy = await GetInheritedAsync(_pageA.Key, " fr-fr ");
+		var byAllCulturesPolicy = await GetInheritedAsync(_pageA.Key, null);
+		var bySitePolicy = await GetInheritedAsync(_siteA.Key, null);
+		var byAPolicyThatIsNotThereYet = await GetInheritedAsync(_siteB.Key, "fr-FR");
+		var missing = await Client.GetAsync(DefinitionsUrl(x => x.GetInheritedDefinition(Guid.NewGuid(), null, CancellationToken.None)));
+
+		Assert.Multiple(() =>
+		{
+			// The French policy of the page comes before the page's policy for all cultures.
+			Assert.That(byFrenchPolicy.Id, Is.EqualTo(Guid.Empty), "a combined result is not a stored policy");
+			Assert.That(byFrenchPolicy.ContentKey, Is.EqualTo(pageAllCultures.ContentKey));
+			Assert.That(byFrenchPolicy.Culture, Is.Null);
+			Assert.That(byFrenchPolicy.Sources.Select(s => s.Source), Is.EqualTo(new[] { "site-a.example.com", "page.example.com" }));
+
+			// Nothing on the page comes after its policy for all cultures: the site's policy is next.
+			Assert.That(byAllCulturesPolicy.Id, Is.EqualTo(siteA.Id));
+			Assert.That(byAllCulturesPolicy.ContentName, Is.EqualTo("Site A"));
+			Assert.That(byAllCulturesPolicy.Sources.Select(s => s.Source), Is.EqualTo(new[] { "site-a.example.com" }));
+
+			Assert.That(bySitePolicy.Id, Is.EqualTo(Constants.DefaultFrontEndId));
+			Assert.That(bySitePolicy.ContentKey, Is.Null);
+			Assert.That(bySitePolicy.Sources.Select(s => s.Source), Is.EqualTo(new[] { "frontend.example.com" }));
+
+			Assert.That(byAPolicyThatIsNotThereYet.Id, Is.EqualTo(Constants.DefaultFrontEndId));
+
+			Assert.That(missing.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+		});
+	}
+
+	// The policy for all cultures applies to requests in every culture. The answer is for the
+	// default language, and a policy of the node for that language comes before it, not after.
+	[Test]
+	public async Task GetInheritedDefinition_ForThePolicyForAllCultures_AnswersForTheDefaultLanguage()
+	{
+		// With a script-src of its own, so that the extending policy's script-src has something to add to.
+		await _cspService.SaveCspDefinitionAsync(new CspDefinition
+		{
+			Id = Constants.DefaultFrontEndId,
+			Enabled = true,
+			Sources = [new CspDefinitionSource { Source = "frontend.example.com", Directives = [Constants.Directives.ScriptSource] }]
+		}, CancellationToken.None);
+		var defaultLanguage = await GetRequiredService<ILanguageService>().GetDefaultIsoCodeAsync();
+		var forDefaultLanguage = await SaveNodePolicyAsync(_siteA.Key, defaultLanguage, CspPolicyInheritance.Replace, "default-language.example.com");
+		var allCultures = await SaveNodePolicyAsync(_siteA.Key, null, CspPolicyInheritance.Extend, "all-cultures.example.com");
+		await AuthenticateAsAdminAsync();
+
+		var byAllCulturesPolicy = await GetInheritedAsync(_siteA.Key, null);
+		var byDefaultLanguagePolicy = await GetInheritedAsync(_siteA.Key, defaultLanguage);
+		var byAPagePolicy = await GetInheritedAsync(_pageA.Key, null);
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(byAllCulturesPolicy.Id, Is.EqualTo(Constants.DefaultFrontEndId));
+
+			Assert.That(byDefaultLanguagePolicy.Id, Is.EqualTo(Guid.Empty));
+			Assert.That(byDefaultLanguagePolicy.ContentKey, Is.EqualTo(allCultures.ContentKey));
+			Assert.That(byDefaultLanguagePolicy.Sources.Select(s => s.Source), Is.EqualTo(new[] { "frontend.example.com", "all-cultures.example.com" }));
+
+			Assert.That(byAPagePolicy.Id, Is.EqualTo(forDefaultLanguage.Id), "a request in the default language gets the site's policy for it");
 		});
 	}
 

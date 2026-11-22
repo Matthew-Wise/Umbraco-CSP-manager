@@ -293,6 +293,40 @@ export type GetDefinitionsEffectiveResponses = {
 
 export type GetDefinitionsEffectiveResponse = GetDefinitionsEffectiveResponses[keyof GetDefinitionsEffectiveResponses];
 
+export type GetDefinitionsInheritedData = {
+	body?: never;
+	path?: never;
+	query?: {
+		contentKey?: string;
+		culture?: string;
+	};
+	url: '/umbraco/csp/api/v1/Definitions/inherited';
+};
+
+export type GetDefinitionsInheritedErrors = {
+	/**
+	 * The resource is protected and requires an authentication token
+	 */
+	401: unknown;
+	/**
+	 * The authenticated user does not have access to this resource
+	 */
+	403: unknown;
+	/**
+	 * Not Found
+	 */
+	404: unknown;
+};
+
+export type GetDefinitionsInheritedResponses = {
+	/**
+	 * OK
+	 */
+	200: CspApiDefinition;
+};
+
+export type GetDefinitionsInheritedResponse = GetDefinitionsInheritedResponses[keyof GetDefinitionsInheritedResponses];
+
 export type GetDefinitionsNodePoliciesData = {
 	body?: never;
 	path?: never;

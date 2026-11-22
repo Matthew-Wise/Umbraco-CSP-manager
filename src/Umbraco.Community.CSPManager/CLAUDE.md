@@ -87,6 +87,10 @@ Routes live in `Controllers/` under `/umbraco/csp/api/v1` and are described by t
   for that page and culture gets today (resolved and merged, or the Frontend policy). No culture
   means the default language, as for a routed request. A merged result is not a stored policy: it
   has an empty id, so it can't be saved over the `Extend` policy it is named after.
+- Inherited: `GET Definitions/inherited?contentKey=&culture=` returns what the node policy of that
+  node and culture adds to or replaces (`ICspService.ResolveInheritedCspDefinitionAsync`): the usual
+  resolution over a snapshot without that policy and anything more specific on its node, so it works
+  for a policy that isn't saved yet. A policy for all cultures is answered for the default language.
 - `isOrphaned` on a definition and in the `node-policies` list is display only (node deleted or
   trashed, or culture no longer a language). `Nodes` lists the nodes with a hostname (the sites).
 - Drafts: `GET Definitions/draft` returns what `create-from-frontend` would create without saving

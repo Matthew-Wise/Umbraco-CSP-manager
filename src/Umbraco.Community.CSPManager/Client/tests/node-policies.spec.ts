@@ -147,7 +147,6 @@ test.describe("Node policies: create, edit, delete", () => {
 		// A copy of the (disabled) Frontend policy, but switched on: creating it means it should apply.
 		await expect(csp.treeItemByLabel(TestNodes.testPages)).toBeVisible();
 		expect(policies[0].enabled).toBe(true);
-		await expect(csp.workspace().getByRole("button", { name: "Delete node policy", exact: true })).toBeVisible();
 	});
 
 	// A complete policy must not change what the content gets until it is edited: it starts from
@@ -357,19 +356,109 @@ test.describe("Node policies: create, edit, delete", () => {
 		await umbracoUi.page.goto(editUrl(policy.id));
 		await expect(csp.workspaceEditor()).toHaveAttribute("headline", `${TestNodes.homepage} CSP Management`);
 
+		// Delete is in the tree menu of the policy, as it is for content, not on the workspace footer.
+		await expect(csp.workspace().locator('[slot="actions"] uui-button')).toHaveText(["Save"]);
+
 		// Cancelling the confirmation keeps the policy.
-		await csp.workspace().getByRole("button", { name: "Delete node policy", exact: true }).click();
-		await umbracoUi.page.locator("umb-confirm-modal").getByRole("button", { name: "Cancel" }).click();
+		let confirm = await csp.deleteNodePolicyFromTree(TestNodes.homepage);
+		await confirm.getByRole("button", { name: "Cancel" }).click();
 		expect(await api.getNodePolicies()).toHaveLength(1);
 
-		await csp.workspace().getByRole("button", { name: "Delete node policy", exact: true }).click();
-		await umbracoUi.page.locator("umb-confirm-modal").getByRole("button", { name: "Delete node policy", exact: true }).click();
+		confirm = await csp.deleteNodePolicyFromTree(TestNodes.homepage);
+		await confirm.getByRole("button", { name: "Delete", exact: true }).click();
 
+		// The workspace showed the deleted policy, so it moves to the Frontend policy.
 		await expect(umbracoUi.page).toHaveURL(new RegExp(CspConstants.policyTypes.frontend.value));
+		await expect(umbracoUi.page.locator("uui-toast-notification").filter({ hasText: "Policy deleted" })).toBeVisible();
 		expect(await api.getNodePolicies()).toHaveLength(0);
 		await expect(csp.treeItemByLabel(TestNodes.homepage)).toHaveCount(0);
 
 		expect(await headerOn(page, TestDomains.enGb)).toContain("global.example.com");
+	});
+
+	// An inherit-and-add policy only holds its extra sources. The ones it inherits are shown below
+	// them, locked, and stay there whatever the policy itself lists.
+	test("An inherit-and-add policy shows the sources it inherits, locked", async ({ umbracoUi, page }) => {
+		const api = new CspApiHelpers(page.request);
+		await api.saveDefinition(frontendWith("global.example.com"));
+		// The same source as the Frontend policy has, and one of its own.
+		const homepagePolicy = await api.createNodePolicy(
+			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.homepage))
+				.enabled()
+				.extending()
+				.withSource("global.example.com", ["default-src"])
+				.withSource("site.example.com", ["default-src", "img-src"])
+				.build(),
+		);
+		const csp = new CspTestHelpers(umbracoUi);
+		const inherited = umbracoUi.page.locator('[data-mark="csp-inherited-sources"]');
+		const inheritedSources = inherited.locator('[data-mark="csp-inherited-source"]');
+		const from = inherited.locator('[data-mark="csp-inherited-from"]');
+
+		await umbracoUi.page.goto(editUrl(homepagePolicy.id));
+		await expect(inherited).toHaveAttribute("headline", "Inherited sources");
+		await expect(from).toContainText("The Frontend policy");
+		await expect(from.locator("uui-button")).toHaveAttribute("href", new RegExp(CspConstants.policyTypes.frontend.value));
+		await expect(inheritedSources.locator("h4")).toHaveText(["global.example.com"]);
+		await expect(inheritedSources.locator(".source-summary")).toHaveText(["default-src"]);
+		// Locked: nothing to edit, copy or delete in an inherited row.
+		await expect(inheritedSources.locator("uui-button, uui-input, uui-checkbox")).toHaveCount(0);
+		// The test site has two languages and this policy is for all of them.
+		await expect(inherited.locator('[data-mark="csp-inherited-default-language"]')).toBeVisible();
+
+		// Removing the policy's own copy of the source leaves the inherited one where it is.
+		await csp.workspace().getByRole("button", { name: "Delete", exact: true }).first().click();
+		await umbracoUi.page.locator("umb-confirm-modal").getByRole("button", { name: "Delete", exact: true }).click();
+		await expect(csp.workspace().locator(".source-item:not([data-mark]) h4")).toHaveText(["site.example.com"]);
+		await expect(inheritedSources.locator("h4")).toHaveText(["global.example.com"]);
+
+		// A draft below it, not saved yet: it inherits the homepage's policy on top of the Frontend one.
+		await umbracoUi.page.goto(createUrl(await contentKeyOf(api, TestNodes.testPages), undefined, "Extend"));
+		await expect(csp.workspaceEditor()).toHaveAttribute("headline", `${TestNodes.testPages} CSP Management`);
+		await expect(from).toContainText(`The policy of ${TestNodes.homepage}, added to the policy it inherits`);
+		await expect(from.locator("uui-button")).toHaveCount(0);
+		await expect(inheritedSources.locator("h4")).toHaveText(["global.example.com", "site.example.com"]);
+		// img-src is new with the homepage's policy, so it starts from what default-src allowed.
+		await expect(inheritedSources.locator(".source-summary")).toHaveText(["default-src, img-src", "default-src, img-src"]);
+
+		// A complete policy inherits nothing.
+		await umbracoUi.page.goto(editUrl(CspConstants.policyTypes.frontend.value));
+		await expect(csp.workspaceEditor()).toHaveAttribute("headline", "Frontend CSP Management");
+		await expect(inherited).toHaveCount(0);
+	});
+
+	// The two global policies can't be deleted, so their tree menus don't offer it.
+	test("Frontend and Back Office have no Delete in their tree menu", async ({ umbracoUi, page }) => {
+		const api = new CspApiHelpers(page.request);
+		await api.createNodePolicy(CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.homepage)).enabled().build());
+		const csp = new CspTestHelpers(umbracoUi);
+		await umbracoUi.reloadPage();
+
+		const menuOf = async (label: string) => {
+			const item = csp.treeItemByLabel(label);
+			await item.hover();
+			await item.getByRole("button", { name: `View actions for '${label}'` }).first().click();
+			// The item's own menu: Frontend contains its node policies, so the first one is its own.
+			return item.locator("umb-entity-actions-dropdown").first();
+		};
+
+		// Frontend first, while it is collapsed: expanded, hovering it lands on a node policy.
+		const frontendMenu = await menuOf(CspConstants.policyTypes.frontend.label);
+		await expect(frontendMenu.getByRole("button", { name: EntityActions.import, exact: true })).toBeVisible();
+		await expect(frontendMenu.getByRole("button", { name: EntityActions.delete, exact: true })).toHaveCount(0);
+		await umbracoUi.page.keyboard.press("Escape");
+
+		await csp.expandTreeItem(CspConstants.policyTypes.frontend.label);
+		const nodePolicyMenu = await menuOf(TestNodes.homepage);
+		await expect(nodePolicyMenu.getByRole("button", { name: EntityActions.delete, exact: true })).toBeVisible();
+		await umbracoUi.page.keyboard.press("Escape");
+
+		// Back Office still has one action, Import, shown inline: a second one would add the menu.
+		const backOfficeLabel = CspConstants.policyTypes.backoffice.label;
+		const backOffice = csp.treeItemByLabel(backOfficeLabel);
+		await backOffice.hover();
+		await expect(backOffice.getByRole("button", { name: EntityActions.import, exact: true })).toBeVisible();
+		await expect(backOffice.getByRole("button", { name: `View actions for '${backOfficeLabel}'` })).toHaveCount(0);
 	});
 
 	// umbConfirmModal renders string content as HTML, so the content name (user content) must reach it
@@ -377,7 +466,7 @@ test.describe("Node policies: create, edit, delete", () => {
 	test("The delete confirmation shows the content name as text, not HTML", async ({ umbracoUi, page }) => {
 		const api = new CspApiHelpers(page.request);
 		const policy = await api.createNodePolicy(
-			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.homepage)).build(),
+			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.homepage)).enabled().build(),
 		);
 		const markup = '<img src="x" data-mark="csp-injected" onerror="window.__cspXss = true">';
 		await umbracoUi.page.route(`**/umbraco/csp/api/v1/Definitions/${policy.id}`, async (route) => {
@@ -390,8 +479,7 @@ test.describe("Node policies: create, edit, delete", () => {
 		await umbracoUi.page.goto(editUrl(policy.id));
 		await expect(csp.workspaceEditor()).toHaveAttribute("headline", `${markup} CSP Management`);
 
-		await csp.workspace().getByRole("button", { name: "Delete node policy", exact: true }).click();
-		const confirm = umbracoUi.page.locator("umb-confirm-modal");
+		const confirm = await csp.deleteNodePolicyFromTree(TestNodes.homepage);
 		await expect(confirm).toContainText(markup);
 		await expect(confirm.locator('[data-mark="csp-injected"]')).toHaveCount(0);
 		expect(await umbracoUi.page.evaluate(() => (window as unknown as { __cspXss?: boolean }).__cspXss)).toBeUndefined();

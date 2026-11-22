@@ -38,6 +38,23 @@ internal sealed class CspNodePolicySnapshot
 	/// </summary>
 	public IReadOnlyList<CspDefinition> ForNode(Guid contentKey)
 		=> _byNode.TryGetValue(contentKey, out var policies) ? policies : [];
+
+	/// <summary>
+	/// The policies that are left for a request in the culture of a policy once that policy and
+	/// everything more specific on its node is taken away: resolving against the result gives what
+	/// the policy inherits.
+	/// </summary>
+	/// <param name="contentKey">The content node of the policy.</param>
+	/// <param name="culture">
+	/// The culture of the policy. Only the policy itself goes: the node's policies for the fallback
+	/// languages and for all cultures come after it. For <c>null</c> (a policy for all cultures)
+	/// every policy of the node goes, since they all come before it.
+	/// </param>
+	public CspNodePolicySnapshot Without(Guid contentKey, string? culture)
+		=> new(_byNode.Values
+			.SelectMany(policies => policies)
+			.Where(p => p.ContentKey != contentKey
+				|| (!string.IsNullOrEmpty(culture) && !CspNodePolicyResolver.CultureEquals(p.Culture, culture))));
 }
 
 /// <summary>

@@ -17,6 +17,9 @@ import type {
 	GetDefinitionsEffectiveErrors,
 	GetDefinitionsEffectiveResponses,
 	GetDefinitionsErrors,
+	GetDefinitionsInheritedData,
+	GetDefinitionsInheritedErrors,
+	GetDefinitionsInheritedResponses,
 	GetDefinitionsNodePoliciesData,
 	GetDefinitionsNodePoliciesErrors,
 	GetDefinitionsNodePoliciesResponses,
@@ -120,6 +123,20 @@ export class Definitions {
 		>({
 			security: [{ scheme: 'bearer', type: 'http' }],
 			url: '/umbraco/csp/api/v1/Definitions/effective',
+			...options,
+		});
+	}
+
+	public static getDefinitionsInherited<ThrowOnError extends boolean = true>(
+		options?: Options<GetDefinitionsInheritedData, ThrowOnError>,
+	): RequestResult<GetDefinitionsInheritedResponses, GetDefinitionsInheritedErrors, ThrowOnError> {
+		return (options?.client ?? client).get<
+			GetDefinitionsInheritedResponses,
+			GetDefinitionsInheritedErrors,
+			ThrowOnError
+		>({
+			security: [{ scheme: 'bearer', type: 'http' }],
+			url: '/umbraco/csp/api/v1/Definitions/inherited',
 			...options,
 		});
 	}

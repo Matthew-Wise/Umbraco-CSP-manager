@@ -42,7 +42,9 @@ export const CspConstants = {
 	nodePolicy: {
 		addEntityActionAlias: `${packageAlias}.EntityAction.AddNodePolicy`,
 		addModalAlias: `${packageAlias}.Modal.AddNodePolicy`,
+		deleteEntityActionAlias: `${packageAlias}.EntityAction.DeleteNodePolicy`,
 		conditionAlias: `${packageAlias}.Condition.NodePolicy`,
+		entityConditionAlias: `${packageAlias}.Condition.NodePolicyEntity`,
 		/** Id a new (unsaved) node policy is posted with; the server assigns the real one. */
 		newId: '00000000-0000-0000-0000-000000000000',
 		/** Stands for "all cultures" where a culture is part of a URL. */

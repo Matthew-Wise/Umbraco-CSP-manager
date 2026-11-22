@@ -2,21 +2,14 @@ import { css, customElement, html, nothing, state } from '@umbraco-cms/backoffic
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
 import { UMB_APP_LANGUAGE_CONTEXT, type UmbLanguageDetailModel } from '@umbraco-cms/backoffice/language';
 import type { CspApiDefinition } from '@/api';
-import { CspConstants } from '@/constants';
-import { languageLabel, nodePolicyContentName, nodePolicyLabel } from '@/node-policy-label';
-import { cspEditPolicyPath } from '@/paths';
+import { languageLabel, nodePolicyContentName } from '@/node-policy-label';
 import { asCspHeaderValue, directivesOf } from '@/utils/csp-string';
 import {
 	UMB_CSP_MANAGER_WORKSPACE_CONTEXT,
 	type UmbCspManagerWorkspaceContext,
 	type WorkspaceState,
 } from '../../context/workspace.context.js';
-
-/**
- * A result that combines a policy with the policies extending it isn't one stored policy: the
- * server gives it the empty id, so that it can't be saved over one of them.
- */
-const isCombined = (effective: CspApiDefinition): boolean => effective.id === CspConstants.nodePolicy.newId;
+import { renderPolicyOrigin } from '../policy-origin.js';
 
 /**
  * Shows what a frontend request for the content node of a node policy gets today: the policy the
@@ -184,46 +177,13 @@ export class UmbCspEffectiveViewElement extends UmbLitElement {
 		return html`
 			<uui-form-layout-item>
 				<uui-label slot="label">${this.localize.term('cspManagerEffective_fromLabel')}</uui-label>
-				<div class="from" data-mark="csp-effective-from">${this.#renderFrom(effective)}</div>
+				<div class="from" data-mark="csp-effective-from">
+					${renderPolicyOrigin(this.localize, effective, this.#workspaceContext?.getUnique())}
+				</div>
 			</uui-form-layout-item>
 			${effective.enabled
 				? this.#renderPolicy(effective)
 				: html`<p data-mark="csp-effective-no-header">${this.localize.term('cspManagerEffective_noHeader')}</p>`}
-		`;
-	}
-
-	// The server names the most specific policy that applies.
-	#renderFrom(effective: CspApiDefinition) {
-		if (!effective.contentKey) {
-			return html`
-				<span>${this.localize.term('cspManagerEffective_fromFrontend')}</span>
-				${this.#renderOpenPolicy(CspConstants.policyTypes.frontend.value)}
-			`;
-		}
-
-		const label = nodePolicyLabel(this.localize, effective);
-		const combined = isCombined(effective);
-
-		return html`
-			<span>
-				${this.localize.term(combined ? 'cspManagerEffective_fromCombined' : 'cspManagerEffective_fromNode', label)}
-			</span>
-			${combined ? nothing : this.#renderOpenPolicy(effective.id)}
-		`;
-	}
-
-	#renderOpenPolicy(id: string) {
-		// No link to the policy that is already open.
-		if (id === this.#workspaceContext?.getUnique()) {
-			return nothing;
-		}
-
-		return html`
-			<uui-button
-				look="secondary"
-				compact
-				href=${cspEditPolicyPath(id)}
-				label=${this.localize.term('cspManagerEffective_openPolicy')}></uui-button>
 		`;
 	}
 

@@ -47,6 +47,8 @@ An inherit-and-add policy can only allow more, never less:
 - When it uses a fetch directive the inherited policy doesn't have, that directive starts from the sources of the directive the browser falls back to. For example, adding `cdn.example.com` to `script-src` on top of `default-src 'self'` gives `script-src 'self' cdn.example.com`. Without this, the new directive would switch off the fallback and block what was allowed before.
 - `'none'` is dropped from a directive once another source is added to it.
 
+Under **Sources**, an inherit-and-add policy lists the sources it inherits below its own, with a lock and the directives they apply to. They can't be changed there: **Open that policy** goes to the policy they come from. A policy for all cultures shows what a request in the default language inherits; use **Effective** to check another culture.
+
 You can change what the policy applies to later under **Settings**. The content, the culture and the policy type are fixed: delete the policy and create a new one to change them.
 
 {: .note }
@@ -97,7 +99,7 @@ Toggle the status switch under **Settings** to switch a node policy off without 
 
 ## Delete a policy
 
-Open the policy, click **Delete node policy**, and confirm. Its content gets the policy it inherits immediately. The global Frontend and Backoffice policies cannot be deleted.
+In the tree, open the menu (**...**) of the policy under **Frontend**, choose **Delete...**, and confirm. Its content gets the policy it inherits immediately. The global Frontend and Backoffice policies cannot be deleted.
 
 ## Hostnames, deleted content and removed languages
 
@@ -107,7 +109,7 @@ A policy stops applying when its node is deleted or moved to the recycle bin, or
 
 - The policy is kept, and appears in the tree as **Node name (not in use)**, or **Deleted content (...)** when the node itself is gone.
 - Restoring the node from the recycle bin, or adding the language again, brings the policy back into use automatically.
-- If the content is gone for good, click **Delete node policy** to remove the policy.
+- If the content is gone for good, [delete the policy](#delete-a-policy).
 
 ## Upgrading from 18.1
 

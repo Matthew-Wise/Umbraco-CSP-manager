@@ -123,21 +123,64 @@ public class DefinitionsController : CspManagerControllerBase
 		var definition = await _cspService.ResolveCspDefinitionAsync(contentKey, domainContentKey: null, culture, cancellationToken)
 			?? await _cspService.GetCspDefinitionAsync(isBackOfficeRequest: false, cancellationToken);
 
-		var effective = await ToApiDefinitionAsync(definition);
+		return await ToResolvedApiDefinitionAsync(definition);
+	}
 
-		// Resolution only returns an extending policy as the most specific part of a combined
-		// result. That result has the sources of the whole chain: saved under the extending
-		// policy's id it would copy everything it inherits into it.
+	/// <summary>
+	/// Retrieves what the node policy of a content node and culture inherits: the policy a request
+	/// for that node would get if that policy weren't there. An "inherit and add" policy adds its
+	/// sources to it; a complete policy takes its place. The node policy doesn't have to exist yet.
+	/// </summary>
+	/// <param name="contentKey">The key of the content node of the node policy.</param>
+	/// <param name="culture">
+	/// The culture of the node policy. Leave out for the policy for all cultures: it applies to
+	/// requests in every culture, which can inherit different policies, so the answer is then for
+	/// the default language.
+	/// </param>
+	/// <param name="cancellationToken">A cancellation token to observe while waiting for the task to complete.</param>
+	/// <returns>
+	/// The inherited policy, in the shape of <c>Definitions/effective</c>: the content node and
+	/// culture of the most specific policy it comes from (<c>null</c> for the global frontend
+	/// policy), and an empty id when it combines a policy with the policies extending it.
+	/// </returns>
+	/// <response code="404">The content node doesn't exist or is in the recycle bin.</response>
+	[HttpGet("Definitions/inherited")]
+	[MapToApiVersion("1.0")]
+	[ProducesResponseType(typeof(CspApiDefinition), 200)]
+	[ProducesResponseType(404)]
+	public async Task<ActionResult<CspApiDefinition>> GetInheritedDefinition(
+		[FromQuery] Guid contentKey,
+		string? culture = null,
+		CancellationToken cancellationToken = default)
+	{
+		if (!await _cspService.ContentNodeExistsAsync(contentKey, cancellationToken))
+		{
+			return NotFound();
+		}
+
+		var definition = await _cspService.ResolveInheritedCspDefinitionAsync(contentKey, culture, cancellationToken)
+			?? await _cspService.GetCspDefinitionAsync(isBackOfficeRequest: false, cancellationToken);
+
+		return await ToResolvedApiDefinitionAsync(definition);
+	}
+
+	// A resolved policy is only an extending policy as the most specific part of a combined
+	// result. That result has the sources of the whole chain: saved under the extending policy's
+	// id it would copy everything it inherits into it, so it gets the empty id.
+	private async Task<CspApiDefinition> ToResolvedApiDefinitionAsync(CspDefinition definition)
+	{
+		var resolved = await ToApiDefinitionAsync(definition);
+
 		if (definition.Inheritance == CspPolicyInheritance.Extend)
 		{
-			effective.Id = Guid.Empty;
-			foreach (var source in effective.Sources)
+			resolved.Id = Guid.Empty;
+			foreach (var source in resolved.Sources)
 			{
 				source.DefinitionId = Guid.Empty;
 			}
 		}
 
-		return effective;
+		return resolved;
 	}
 
 	/// <summary>

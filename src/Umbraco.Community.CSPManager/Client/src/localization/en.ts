@@ -47,7 +47,18 @@ export default {
 		appliesToNodeOnly: 'This content only',
 		scopeDescendants: '%0% and the pages below it',
 		extendSourcesIntro:
-			'Only the extra sources for this content. They are added to the policy it inherits: the nearest policy further up the content tree, or the Frontend policy.',
+			'Only the extra sources for this content. They are added to the sources it inherits, which are listed below.',
+		inheritedHeadline: 'Inherited sources',
+		inheritedIntro:
+			'This content gets these sources from the policy it inherits. They are locked here: change them in the policy they belong to.',
+		inheritedFromLabel: 'Inherited from',
+		inheritedLocked: 'Inherited',
+		inheritedEmpty: 'The inherited policy has no sources.',
+		inheritedSwitchedOff:
+			'The inherited policy is switched off, so no CSP header is sent for this content, with or without the sources of this policy.',
+		inheritedDefaultLanguage:
+			'Shown for the default language. A request in another culture can inherit a different policy: the Effective tab shows each culture.',
+		inheritedLoadFailed: 'The inherited sources could not be loaded.',
 		extendSettingsInfo:
 			'Report-only mode, reporting and upgrade-insecure-requests are not set here: they come from the policy this one adds to.',
 		statusLabel: 'Node policy',
@@ -62,8 +73,6 @@ export default {
 		summaryNoHeader: 'This policy is switched off, so requests for %0% get no CSP header.',
 		treeInactive: '%0% (inactive)',
 		treeOrphaned: '%0% (not in use)',
-		deleteAction: 'Delete node policy',
-		deleting: 'Deleting...',
 		deleteConfirmHeadline: 'Delete node policy',
 		deleteConfirmContent:
 			'Delete the CSP policy for %0%? Requests for it will get the policy it inherits: the nearest policy further up the content tree, or the Frontend policy. This cannot be undone.',
@@ -71,7 +80,6 @@ export default {
 		deletedMessage: 'The CSP policy for %0% has been deleted.',
 		deleteFailedHeadline: 'Delete failed',
 		deleteFailedMessage: 'An error occurred while deleting the CSP policy.',
-		deleteUnsaved: 'Only a saved node policy can be deleted.',
 	},
 	cspManagerEffective: {
 		viewLabel: 'Effective',

@@ -113,6 +113,25 @@ export class UmbCspDefinitionRepository extends UmbRepositoryBase {
 	}
 
 	/**
+	 * Get what the node policy of a content node and culture inherits: the policy a request for the
+	 * content would get without it. The node policy doesn't have to be saved yet. For a policy for
+	 * all cultures (no culture) the server answers for the default language.
+	 */
+	async getInherited(contentKey: string, culture?: string | null) {
+		const { data, error } = await tryExecute(
+			this,
+			Definitions.getDefinitionsInherited({ query: { contentKey, culture: culture ?? undefined } }),
+			{ disableNotifications: true },
+		);
+
+		if (data) {
+			return { data };
+		}
+
+		return { error };
+	}
+
+	/**
 	 * Delete a node policy
 	 */
 	async delete(id: string) {

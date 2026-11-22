@@ -137,6 +137,16 @@ export class CspTestHelpers {
 		await item.locator("umb-entity-actions-dropdown").first().getByRole("button", { name: actionLabel, exact: true }).click();
 	}
 
+	/**
+	 * Chooses "Delete…" in the tree menu of a node policy, which opens the confirmation. Node
+	 * policies are below Frontend, so that item is expanded first.
+	 */
+	async deleteNodePolicyFromTree(policyLabel: string): Promise<Locator> {
+		await this.expandTreeItem(POLICY_LABELS.frontend);
+		await this.openEntityActionFromMenu(policyLabel, EntityActions.delete);
+		return this.umbracoUi.page.locator("umb-confirm-modal");
+	}
+
 	/** The add node policy modal (sidebar). */
 	addNodePolicyModal(): Locator {
 		return this.umbracoUi.page.locator(Selectors.addNodePolicyModal);

@@ -2,11 +2,9 @@ import { css, html, customElement, state } from '@umbraco-cms/backoffice/externa
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
 import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification';
 import type { UmbNotificationContext } from '@umbraco-cms/backoffice/notification';
-import { umbConfirmModal } from '@umbraco-cms/backoffice/modal';
 import { UMB_CSP_MANAGER_WORKSPACE_CONTEXT, type WorkspaceState } from './context/workspace.context.js';
 import { CspConstants, type PolicyType } from '@/constants';
 import { nodePolicyLabel } from '@/node-policy-label';
-import { cspEditPolicyPath } from '@/paths';
 
 @customElement('umb-csp-management-workspace')
 export class UmbCspManagementWorkspaceElement extends UmbLitElement {
@@ -25,9 +23,6 @@ export class UmbCspManagementWorkspaceElement extends UmbLitElement {
 
 	@state()
 	private _saving: boolean = false;
-
-	@state()
-	private _deleting: boolean = false;
 
 	@state()
 	private _isNodePolicy: boolean = false;
@@ -64,49 +59,6 @@ export class UmbCspManagementWorkspaceElement extends UmbLitElement {
 		return this._isNodePolicy
 			? this.localize.term('cspManagerNodePolicy_workspaceHeadline', this._nodeLabel)
 			: `${this._policyType.label} CSP Management`;
-	}
-
-	private async _handleDelete() {
-		if (this._deleting) return;
-
-		const confirmed = await umbConfirmModal(this, {
-			headline: this.localize.term('cspManagerNodePolicy_deleteConfirmHeadline'),
-			// A TemplateResult, not a string: umbConfirmModal renders string content as HTML, and the
-			// content name is user content. The text binding escapes it.
-			content: html`${this.localize.term('cspManagerNodePolicy_deleteConfirmContent', this._nodeLabel)}`,
-			color: 'danger',
-			confirmLabel: this.localize.term('cspManagerNodePolicy_deleteAction'),
-		})
-			.then(() => true)
-			.catch(() => false);
-		if (!confirmed) return;
-
-		this._deleting = true;
-		const nodeLabel = this._nodeLabel;
-
-		try {
-			const context = await this.getContext(UMB_CSP_MANAGER_WORKSPACE_CONTEXT);
-			const result = await context!.deleteNodePolicy();
-
-			if (result.success) {
-				this.#notificationContext?.peek('positive', {
-					data: {
-						headline: this.localize.term('cspManagerNodePolicy_deletedHeadline'),
-						message: this.localize.term('cspManagerNodePolicy_deletedMessage', nodeLabel),
-					},
-				});
-				history.pushState(null, '', cspEditPolicyPath(CspConstants.policyTypes.frontend.value));
-			} else {
-				this.#notificationContext?.peek('danger', {
-					data: {
-						headline: this.localize.term('cspManagerNodePolicy_deleteFailedHeadline'),
-						message: result.error?.message || this.localize.term('cspManagerNodePolicy_deleteFailedMessage'),
-					},
-				});
-			}
-		} finally {
-			this._deleting = false;
-		}
 	}
 
 	private async _handleSave() {
@@ -154,20 +106,6 @@ export class UmbCspManagementWorkspaceElement extends UmbLitElement {
 				headline=${this._headline}
 				alias="${CspConstants.workspace.alias}">
 				<div slot="actions">
-					${this._isNodePolicy && !this._workspaceState.isNew && this._workspaceState.definition
-						? html`
-								<uui-button
-									label=${this.localize.term('cspManagerNodePolicy_deleteAction')}
-									look="secondary"
-									color="danger"
-									.disabled=${this._deleting || this._saving}
-									@click=${this._handleDelete}>
-									${this._deleting
-										? this.localize.term('cspManagerNodePolicy_deleting')
-										: this.localize.term('cspManagerNodePolicy_deleteAction')}
-								</uui-button>
-							`
-						: ''}
 					<uui-button
 						label="Save"
 						look="primary"

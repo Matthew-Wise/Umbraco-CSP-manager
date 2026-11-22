@@ -117,6 +117,30 @@ internal sealed class CspService : ICspService
 
 		// The common case: a site without node policies pays one cache lookup per request.
 		var snapshot = await GetCachedNodePoliciesAsync(cancellationToken);
+
+		return await ResolveAsync(snapshot, contentKey, domainContentKey, culture, cancellationToken);
+	}
+
+	public async Task<CspDefinition?> ResolveInheritedCspDefinitionAsync(Guid contentKey, string? culture, CancellationToken cancellationToken)
+	{
+		culture = NormalizeCulture(culture);
+
+		// The same walk as for a request, over the policies that come after the one for this node
+		// and culture. A policy for all cultures has no culture of its own to walk with: like a
+		// request without one, it is answered for the default language.
+		var snapshot = (await GetCachedNodePoliciesAsync(cancellationToken)).Without(contentKey, culture);
+		var requestCulture = culture ?? await _languageService.GetDefaultIsoCodeAsync();
+
+		return await ResolveAsync(snapshot, contentKey, domainContentKey: null, requestCulture, cancellationToken);
+	}
+
+	private async Task<CspDefinition?> ResolveAsync(
+		CspNodePolicySnapshot snapshot,
+		Guid? contentKey,
+		Guid? domainContentKey,
+		string? culture,
+		CancellationToken cancellationToken)
+	{
 		if (snapshot.IsEmpty)
 		{
 			return null;

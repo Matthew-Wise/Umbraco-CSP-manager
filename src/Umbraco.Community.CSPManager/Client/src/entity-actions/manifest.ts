@@ -35,4 +35,21 @@ export const manifests: Array<UmbExtensionManifest> = [
 			},
 		],
 	},
+	{
+		type: 'entityAction',
+		kind: 'default',
+		alias: CspConstants.nodePolicy.deleteEntityActionAlias,
+		name: 'Delete Node Policy Entity Action',
+		api: () => import('./delete-node-policy.action.js'),
+		forEntityTypes: [CspConstants.entityTypes.cspPolicy],
+		// Below Import (900): last in the menu, as Delete is on content.
+		weight: 100,
+		meta: {
+			icon: 'icon-trash',
+			label: '#actions_delete',
+			// It asks before deleting: the label gets the "…" Umbraco's own Delete has.
+			additionalOptions: true,
+		},
+		conditions: [{ alias: CspConstants.nodePolicy.entityConditionAlias }],
+	},
 ];

@@ -6,8 +6,8 @@ import type { UmbWorkspaceContext, UmbRoutableWorkspaceContext } from '@umbraco-
 import { UmbWorkspaceRouteManager } from '@umbraco-cms/backoffice/workspace';
 import { UmbObjectState } from '@umbraco-cms/backoffice/observable-api';
 import { UMB_DISCARD_CHANGES_MODAL, umbOpenModal } from '@umbraco-cms/backoffice/modal';
-import { UMB_ACTION_EVENT_CONTEXT } from '@umbraco-cms/backoffice/action';
-import { UmbRequestReloadChildrenOfEntityEvent, UmbRequestReloadStructureForEntityEvent } from '@umbraco-cms/backoffice/entity-action';
+import { UMB_ACTION_EVENT_CONTEXT, type UmbActionEventContext } from '@umbraco-cms/backoffice/action';
+import { UmbEntityDeletedEvent } from '@umbraco-cms/backoffice/entity-action';
 import { CspPolicyInheritance, type CspApiDefinition } from '@/api';
 import { UmbCspDefinitionContext, UmbCspDirectivesContext } from '@/contexts/index';
 import {
@@ -19,6 +19,7 @@ import {
 import { UmbApiError, UmbError, type UmbCancelError } from '@umbraco-cms/backoffice/resources';
 import { UmbLocalizationController } from '@umbraco-cms/backoffice/localization-api';
 import { CspConstants, isGlobalPolicyId, type PolicyType } from '@/constants';
+import { reloadNodePoliciesInTree } from '../../tree/reload-node-policies.js';
 
 export interface WorkspaceState {
 	definition: CspApiDefinition | null;
@@ -54,6 +55,9 @@ export class UmbCspManagerWorkspaceContext
 		saved: CspApiDefinition | null;
 		byCulture: Map<string, Promise<CspApiDefinition | undefined>>;
 	};
+	// What the node policy adds to. Other policies decide it, so it is asked for again whenever a
+	// policy is opened: one of them may have been saved in between.
+	#inherited?: { key: string; request: Promise<CspApiDefinition | undefined> };
 
 	#state = new UmbObjectState<WorkspaceState>({
 		definition: null,
@@ -64,6 +68,7 @@ export class UmbCspManagerWorkspaceContext
 
 	#cspDefinitionContext: UmbCspDefinitionContext;
 	#cspDirectivesContext: UmbCspDirectivesContext;
+	#actionEventContext?: UmbActionEventContext;
 	#localize = new UmbLocalizationController(this);
 
 	readonly state = this.#state.asObservable();
@@ -129,6 +134,32 @@ export class UmbCspManagerWorkspaceContext
 		return request;
 	}
 
+	/**
+	 * What this node policy inherits: the policy a request for its content would get without it,
+	 * which an "inherit and add" policy adds its sources to. It doesn't depend on this policy, saved
+	 * or not. For a policy for all cultures the server answers for the default language. Resolves to
+	 * `undefined` when there is no node policy, or the request failed.
+	 */
+	getInherited(): Promise<CspApiDefinition | undefined> {
+		const definition = this.#state.getValue().definition;
+		const contentKey = definition?.contentKey;
+		if (!contentKey) {
+			return Promise.resolve(undefined);
+		}
+
+		const key = `${contentKey}|${(definition.culture ?? '').toLowerCase()}`;
+		if (this.#inherited?.key !== key) {
+			const request = this.#cspDefinitionContext.getInherited(contentKey, definition.culture).then(({ data }) => {
+				// A failure isn't an answer: ask again next time.
+				if (!data && this.#inherited?.request === request) this.#inherited = undefined;
+				return data;
+			});
+			this.#inherited = { key, request };
+		}
+
+		return this.#inherited.request;
+	}
+
 	constructor(host: UmbControllerHost) {
 		super(host);
 
@@ -142,6 +173,12 @@ export class UmbCspManagerWorkspaceContext
 		window.addEventListener('willchangestate', this.#onWillNavigate);
 		// Listen for external saves (e.g. import action) to reload definition
 		window.addEventListener('csp:definition-saved', this.#onDefinitionSaved as EventListener);
+		// Listen for a node policy deleted from its tree menu, to leave it when it is the one shown
+		this.consumeContext(UMB_ACTION_EVENT_CONTEXT, (context) => {
+			this.#actionEventContext?.removeEventListener(UmbEntityDeletedEvent.TYPE, this.#onEntityDeleted as EventListener);
+			this.#actionEventContext = context;
+			this.#actionEventContext?.addEventListener(UmbEntityDeletedEvent.TYPE, this.#onEntityDeleted as EventListener);
+		});
 
 		this.routes.setRoutes([
 			{
@@ -169,6 +206,7 @@ export class UmbCspManagerWorkspaceContext
 
 	async #load(unique: string) {
 		const version = ++this.#loadVersion;
+		this.#inherited = undefined;
 		this.#policyId = unique;
 		this.#state.update({ isNew: false });
 		// Load both in parallel but await completion to avoid race conditions
@@ -184,6 +222,7 @@ export class UmbCspManagerWorkspaceContext
 	 */
 	async #loadNew(contentKey: string, culture: string | null, inheritance: CspPolicyInheritance) {
 		const version = ++this.#loadVersion;
+		this.#inherited = undefined;
 		this.#policyId = null;
 		this.#allowNavigateAway = false;
 		this.#state.update({ loading: true, error: undefined, isNew: true, definition: null, persistedDefinition: null });
@@ -315,7 +354,7 @@ export class UmbCspManagerWorkspaceContext
 				isNew: false,
 				error: undefined,
 			});
-			await this.#reloadNodePoliciesInTree();
+			this.#reloadNodePoliciesInTree();
 			history.replaceState(null, '', cspEditPolicyPath(data.id));
 			return { success: true };
 		}
@@ -328,38 +367,14 @@ export class UmbCspManagerWorkspaceContext
 
 		// The tree marks inactive node policies, so it has to follow an Enabled change.
 		if (this.isNodePolicy()) {
-			await this.#reloadNodePoliciesInTree();
+			this.#reloadNodePoliciesInTree();
 		}
 
 		return { success: true };
 	}
 
-	/** Deletes the saved node policy this workspace shows. The global policies can't be deleted. */
-	async deleteNodePolicy(): Promise<{ success: boolean; error?: UmbError | UmbApiError | UmbCancelError | Error }> {
-		const id = this.#policyId;
-		if (!id || !this.isNodePolicy() || this.#state.getValue().isNew) {
-			return { success: false, error: new Error(this.#localize.term('cspManagerNodePolicy_deleteUnsaved')) };
-		}
-
-		const { error } = await this.#cspDefinitionContext.deleteNodePolicy(id);
-		if (error) {
-			return { success: false, error };
-		}
-
-		this.#allowNavigateAway = true;
-		await this.#reloadNodePoliciesInTree();
-		return { success: true };
-	}
-
-	async #reloadNodePoliciesInTree() {
-		const actionEventContext = await this.getContext(UMB_ACTION_EVENT_CONTEXT);
-		const frontend = {
-			entityType: CspConstants.workspace.entityType,
-			unique: CspConstants.policyTypes.frontend.value,
-		};
-		// Structure too, so Frontend gets its expand arrow when its first node policy appears.
-		actionEventContext?.dispatchEvent(new UmbRequestReloadStructureForEntityEvent(frontend));
-		actionEventContext?.dispatchEvent(new UmbRequestReloadChildrenOfEntityEvent(frontend));
+	#reloadNodePoliciesInTree() {
+		reloadNodePoliciesInTree(this.#actionEventContext);
 	}
 
 	getDefinition(): CspApiDefinition | null {
@@ -432,9 +447,22 @@ export class UmbCspManagerWorkspaceContext
 		}
 	};
 
+	/**
+	 * The policy shown here was deleted from its tree menu: there is nothing left to edit, so go to
+	 * the Frontend policy without asking about unsaved changes.
+	 */
+	#onEntityDeleted = (event: UmbEntityDeletedEvent) => {
+		if (!this.#policyId || event.getUnique() !== this.#policyId) return;
+		if (event.getEntityType() !== CspConstants.workspace.entityType) return;
+
+		this.#allowNavigateAway = true;
+		history.pushState(null, '', cspEditPolicyPath(CspConstants.policyTypes.frontend.value));
+	};
+
 	override destroy(): void {
 		window.removeEventListener('willchangestate', this.#onWillNavigate);
 		window.removeEventListener('csp:definition-saved', this.#onDefinitionSaved as EventListener);
+		this.#actionEventContext?.removeEventListener(UmbEntityDeletedEvent.TYPE, this.#onEntityDeleted as EventListener);
 		super.destroy();
 	}
 }
