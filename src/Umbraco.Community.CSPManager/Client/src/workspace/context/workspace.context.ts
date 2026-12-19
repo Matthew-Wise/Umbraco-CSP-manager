@@ -6,21 +6,27 @@ import type { UmbWorkspaceContext, UmbRoutableWorkspaceContext } from '@umbraco-
 import { UmbWorkspaceRouteManager } from '@umbraco-cms/backoffice/workspace';
 import { UmbObjectState } from '@umbraco-cms/backoffice/observable-api';
 import { UMB_DISCARD_CHANGES_MODAL, umbOpenModal } from '@umbraco-cms/backoffice/modal';
-import { UMB_ACTION_EVENT_CONTEXT } from '@umbraco-cms/backoffice/action';
-import { UmbRequestReloadChildrenOfEntityEvent, UmbRequestReloadStructureForEntityEvent } from '@umbraco-cms/backoffice/entity-action';
-import type { CspApiDefinition } from '@/api';
+import { UMB_ACTION_EVENT_CONTEXT, type UmbActionEventContext } from '@umbraco-cms/backoffice/action';
+import { UmbEntityDeletedEvent } from '@umbraco-cms/backoffice/entity-action';
+import { CspPolicyInheritance, type CspApiDefinition } from '@/api';
 import { UmbCspDefinitionContext, UmbCspDirectivesContext } from '@/contexts/index';
-import { CSP_CREATE_DOMAIN_POLICY_WORKSPACE_PATH_PATTERN, CSP_EDIT_POLICY_WORKSPACE_PATH_PATTERN, cspEditPolicyPath } from '@/paths';
-import { UmbError, type UmbApiError, type UmbCancelError } from '@umbraco-cms/backoffice/resources';
+import {
+	CSP_CREATE_NODE_POLICY_WORKSPACE_PATH_PATTERN,
+	CSP_EDIT_POLICY_WORKSPACE_PATH_PATTERN,
+	cspEditPolicyPath,
+	cultureFromCreatePathSegment,
+} from '@/paths';
+import { UmbApiError, UmbError, type UmbCancelError } from '@umbraco-cms/backoffice/resources';
 import { UmbLocalizationController } from '@umbraco-cms/backoffice/localization-api';
 import { CspConstants, isGlobalPolicyId, type PolicyType } from '@/constants';
+import { reloadNodePoliciesInTree } from '../../tree/reload-node-policies.js';
 
 export interface WorkspaceState {
 	definition: CspApiDefinition | null;
 	persistedDefinition: CspApiDefinition | null;
 	availableDirectives: string[];
 	loading: boolean;
-	/** True for an unsaved domain policy draft (create route); it is created on the first save. */
+	/** True for an unsaved node policy draft (create route); it is created on the first save. */
 	isNew?: boolean;
 	error?: UmbError | UmbApiError | UmbCancelError | Error | undefined;
 }
@@ -42,6 +48,16 @@ export class UmbCspManagerWorkspaceContext
 	// Bumped by every route load. A response that arrives after the route has changed again (e.g. the
 	// user clicks another policy while a draft is still loading) must not overwrite the newer state.
 	#loadVersion = 0;
+	// What a request for the policy's content gets, per culture, as worked out from the saved copy
+	// in `saved`: asked for by more than one view, and only different once a policy is saved.
+	#effective?: {
+		contentKey: string;
+		saved: CspApiDefinition | null;
+		byCulture: Map<string, Promise<CspApiDefinition | undefined>>;
+	};
+	// What the node policy adds to. Other policies decide it, so it is asked for again whenever a
+	// policy is opened: one of them may have been saved in between.
+	#inherited?: { key: string; request: Promise<CspApiDefinition | undefined> };
 
 	#state = new UmbObjectState<WorkspaceState>({
 		definition: null,
@@ -52,6 +68,7 @@ export class UmbCspManagerWorkspaceContext
 
 	#cspDefinitionContext: UmbCspDefinitionContext;
 	#cspDirectivesContext: UmbCspDirectivesContext;
+	#actionEventContext?: UmbActionEventContext;
 	#localize = new UmbLocalizationController(this);
 
 	readonly state = this.#state.asObservable();
@@ -68,13 +85,79 @@ export class UmbCspManagerWorkspaceContext
 		if (this.#policyId && ID_TO_POLICY_TYPE[this.#policyId]) {
 			return ID_TO_POLICY_TYPE[this.#policyId];
 		}
-		// Domain policies override the frontend policy.
+		// Node policies replace or add to the frontend policy.
 		return CspConstants.policyTypes.frontend;
 	}
 
-	/** True when this workspace edits a domain policy (saved or a new draft) rather than a global one. */
-	isDomainPolicy(): boolean {
+	/** True when this workspace edits a node policy (saved or a new draft) rather than a global one. */
+	isNodePolicy(): boolean {
 		return this.#state.getValue().isNew === true || (this.#policyId !== null && !isGlobalPolicyId(this.#policyId));
+	}
+
+	/**
+	 * True for an "inherit and add" node policy: only its sources and its on/off switch are its own,
+	 * the rest comes from the policy it adds to.
+	 */
+	isExtending(): boolean {
+		return this.#state.getValue().definition?.inheritance === CspPolicyInheritance.EXTEND;
+	}
+
+	/**
+	 * What a frontend request for the content of this node policy gets today, for a culture (the
+	 * default language when `null`). The server works it out from the saved policies, so the
+	 * answer is kept until this policy is saved or loaded again; unsaved edits don't change it.
+	 * Resolves to `undefined` when there is no node policy, or the request failed.
+	 */
+	getEffective(culture: string | null): Promise<CspApiDefinition | undefined> {
+		const { definition, persistedDefinition: saved } = this.#state.getValue();
+		const contentKey = definition?.contentKey;
+		if (!contentKey) {
+			return Promise.resolve(undefined);
+		}
+
+		if (this.#effective?.contentKey !== contentKey || this.#effective.saved !== saved) {
+			this.#effective = { contentKey, saved, byCulture: new Map() };
+		}
+
+		const { byCulture } = this.#effective;
+		const key = (culture ?? '').toLowerCase();
+		let request = byCulture.get(key);
+		if (!request) {
+			request = this.#cspDefinitionContext.getEffective(contentKey, culture).then(({ data }) => {
+				// A failure isn't an answer: ask again next time.
+				if (!data) byCulture.delete(key);
+				return data;
+			});
+			byCulture.set(key, request);
+		}
+
+		return request;
+	}
+
+	/**
+	 * What this node policy inherits: the policy a request for its content would get without it,
+	 * which an "inherit and add" policy adds its sources to. It doesn't depend on this policy, saved
+	 * or not. For a policy for all cultures the server answers for the default language. Resolves to
+	 * `undefined` when there is no node policy, or the request failed.
+	 */
+	getInherited(): Promise<CspApiDefinition | undefined> {
+		const definition = this.#state.getValue().definition;
+		const contentKey = definition?.contentKey;
+		if (!contentKey) {
+			return Promise.resolve(undefined);
+		}
+
+		const key = `${contentKey}|${(definition.culture ?? '').toLowerCase()}`;
+		if (this.#inherited?.key !== key) {
+			const request = this.#cspDefinitionContext.getInherited(contentKey, definition.culture).then(({ data }) => {
+				// A failure isn't an answer: ask again next time.
+				if (!data && this.#inherited?.request === request) this.#inherited = undefined;
+				return data;
+			});
+			this.#inherited = { key, request };
+		}
+
+		return this.#inherited.request;
 	}
 
 	constructor(host: UmbControllerHost) {
@@ -90,6 +173,12 @@ export class UmbCspManagerWorkspaceContext
 		window.addEventListener('willchangestate', this.#onWillNavigate);
 		// Listen for external saves (e.g. import action) to reload definition
 		window.addEventListener('csp:definition-saved', this.#onDefinitionSaved as EventListener);
+		// Listen for a node policy deleted from its tree menu, to leave it when it is the one shown
+		this.consumeContext(UMB_ACTION_EVENT_CONTEXT, (context) => {
+			this.#actionEventContext?.removeEventListener(UmbEntityDeletedEvent.TYPE, this.#onEntityDeleted as EventListener);
+			this.#actionEventContext = context;
+			this.#actionEventContext?.addEventListener(UmbEntityDeletedEvent.TYPE, this.#onEntityDeleted as EventListener);
+		});
 
 		this.routes.setRoutes([
 			{
@@ -101,10 +190,15 @@ export class UmbCspManagerWorkspaceContext
 				},
 			},
 			{
-				path: CSP_CREATE_DOMAIN_POLICY_WORKSPACE_PATH_PATTERN.toString(),
+				path: CSP_CREATE_NODE_POLICY_WORKSPACE_PATH_PATTERN.toString(),
 				component: () => import('../csp-management-workspace.element.js'),
 				setup: (_component, info) => {
-					this.#loadNew(decodeURIComponent(info.match.params.contentKey));
+					const { contentKey, culture, inheritance } = info.match.params;
+					this.#loadNew(
+						decodeURIComponent(contentKey),
+						cultureFromCreatePathSegment(culture),
+						inheritance === CspPolicyInheritance.EXTEND ? CspPolicyInheritance.EXTEND : CspPolicyInheritance.REPLACE,
+					);
 				},
 			},
 		]);
@@ -112,6 +206,7 @@ export class UmbCspManagerWorkspaceContext
 
 	async #load(unique: string) {
 		const version = ++this.#loadVersion;
+		this.#inherited = undefined;
 		this.#policyId = unique;
 		this.#state.update({ isNew: false });
 		// Load both in parallel but await completion to avoid race conditions
@@ -119,18 +214,21 @@ export class UmbCspManagerWorkspaceContext
 	}
 
 	/**
-	 * Builds an unsaved draft for a new domain policy from the Frontend policy. Nothing is persisted
-	 * until save(); the id stays empty so the server assigns it.
+	 * Opens an unsaved draft for a new node policy. The server builds it: a complete policy starts
+	 * as a copy of what the node gets today (a policy further up the content tree, or the Frontend
+	 * policy), so saving it unedited changes no header; an extending policy starts empty, since it
+	 * inherits everything. Nothing is persisted until save(); the draft has the empty id, so the
+	 * server assigns one then.
 	 */
-	async #loadNew(contentKey: string) {
+	async #loadNew(contentKey: string, culture: string | null, inheritance: CspPolicyInheritance) {
 		const version = ++this.#loadVersion;
+		this.#inherited = undefined;
 		this.#policyId = null;
 		this.#allowNavigateAway = false;
 		this.#state.update({ loading: true, error: undefined, isNew: true, definition: null, persistedDefinition: null });
 
-		const [frontendResult, domainsResult] = await Promise.all([
-			this.#cspDefinitionContext.load(false),
-			this.#cspDefinitionContext.getNodes(),
+		const [{ data: draft, error }] = await Promise.all([
+			this.#cspDefinitionContext.getDraft(contentKey, culture, inheritance),
 			this.loadDirectives(),
 		]);
 
@@ -138,36 +236,15 @@ export class UmbCspManagerWorkspaceContext
 			return;
 		}
 
-		const error = frontendResult.error ?? domainsResult.error;
-		if (error || !frontendResult.data) {
-			this.#state.update({ loading: false, error });
+		// The server refuses (400) a draft that couldn't be saved: a stale or hand-typed URL whose
+		// content was deleted or trashed, whose culture isn't a language, or which already has a
+		// policy. Shown now rather than as a failed save. Anything else is a failed request.
+		if (!draft) {
+			const refused = UmbApiError.isUmbApiError(error) && error.status === 400;
+			const term = refused ? 'cspManagerNodePolicy_createUnavailable' : 'cspManagerNodePolicy_draftLoadFailed';
+			this.#state.update({ loading: false, error: new UmbError(this.#localize.term(term)) });
 			return;
 		}
-
-		// A stale or hand-typed URL: the node lost its hostname, was deleted or trashed, or already
-		// has a policy. Shown now rather than as a 400 on save.
-		const node = domainsResult.data?.find((n) => n.contentKey === contentKey);
-		if (!node || node.hasCspPolicy) {
-			this.#state.update({
-				loading: false,
-				error: new UmbError(this.#localize.term('cspManagerDomainPolicy_createUnavailable')),
-			});
-			return;
-		}
-
-		const newId = CspConstants.domainPolicy.newId;
-		const draft: CspApiDefinition = {
-			...structuredClone(frontendResult.data),
-			id: newId,
-			// Always on: a new domain policy should apply, whether or not the Frontend policy is on.
-			enabled: true,
-			isBackOffice: false,
-			contentKey,
-			contentName: node.contentName,
-			domains: node.domains,
-			disabledNodePolicyBehavior: null,
-			sources: frontendResult.data.sources.map((s) => ({ ...s, definitionId: newId, directives: [...s.directives] })),
-		};
 
 		this.#state.update({
 			definition: draft,
@@ -277,7 +354,7 @@ export class UmbCspManagerWorkspaceContext
 				isNew: false,
 				error: undefined,
 			});
-			await this.#reloadDomainPoliciesInTree();
+			this.#reloadNodePoliciesInTree();
 			history.replaceState(null, '', cspEditPolicyPath(data.id));
 			return { success: true };
 		}
@@ -288,40 +365,16 @@ export class UmbCspManagerWorkspaceContext
 			error: undefined,
 		});
 
-		// The tree marks inactive domain policies, so it has to follow an Enabled change.
-		if (this.isDomainPolicy()) {
-			await this.#reloadDomainPoliciesInTree();
+		// The tree marks inactive node policies, so it has to follow an Enabled change.
+		if (this.isNodePolicy()) {
+			this.#reloadNodePoliciesInTree();
 		}
 
 		return { success: true };
 	}
 
-	/** Deletes the saved domain policy this workspace shows. The global policies can't be deleted. */
-	async deleteDomainPolicy(): Promise<{ success: boolean; error?: UmbError | UmbApiError | UmbCancelError | Error }> {
-		const id = this.#policyId;
-		if (!id || !this.isDomainPolicy() || this.#state.getValue().isNew) {
-			return { success: false, error: new Error(this.#localize.term('cspManagerDomainPolicy_deleteUnsaved')) };
-		}
-
-		const { error } = await this.#cspDefinitionContext.deleteDomainPolicy(id);
-		if (error) {
-			return { success: false, error };
-		}
-
-		this.#allowNavigateAway = true;
-		await this.#reloadDomainPoliciesInTree();
-		return { success: true };
-	}
-
-	async #reloadDomainPoliciesInTree() {
-		const actionEventContext = await this.getContext(UMB_ACTION_EVENT_CONTEXT);
-		const frontend = {
-			entityType: CspConstants.workspace.entityType,
-			unique: CspConstants.policyTypes.frontend.value,
-		};
-		// Structure too, so Frontend gets its expand arrow when its first domain policy appears.
-		actionEventContext?.dispatchEvent(new UmbRequestReloadStructureForEntityEvent(frontend));
-		actionEventContext?.dispatchEvent(new UmbRequestReloadChildrenOfEntityEvent(frontend));
+	#reloadNodePoliciesInTree() {
+		reloadNodePoliciesInTree(this.#actionEventContext);
 	}
 
 	getDefinition(): CspApiDefinition | null {
@@ -394,9 +447,22 @@ export class UmbCspManagerWorkspaceContext
 		}
 	};
 
+	/**
+	 * The policy shown here was deleted from its tree menu: there is nothing left to edit, so go to
+	 * the Frontend policy without asking about unsaved changes.
+	 */
+	#onEntityDeleted = (event: UmbEntityDeletedEvent) => {
+		if (!this.#policyId || event.getUnique() !== this.#policyId) return;
+		if (event.getEntityType() !== CspConstants.workspace.entityType) return;
+
+		this.#allowNavigateAway = true;
+		history.pushState(null, '', cspEditPolicyPath(CspConstants.policyTypes.frontend.value));
+	};
+
 	override destroy(): void {
 		window.removeEventListener('willchangestate', this.#onWillNavigate);
 		window.removeEventListener('csp:definition-saved', this.#onDefinitionSaved as EventListener);
+		this.#actionEventContext?.removeEventListener(UmbEntityDeletedEvent.TYPE, this.#onEntityDeleted as EventListener);
 		super.destroy();
 	}
 }

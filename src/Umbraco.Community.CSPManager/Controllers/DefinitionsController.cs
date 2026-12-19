@@ -123,21 +123,64 @@ public class DefinitionsController : CspManagerControllerBase
 		var definition = await _cspService.ResolveCspDefinitionAsync(contentKey, domainContentKey: null, culture, cancellationToken)
 			?? await _cspService.GetCspDefinitionAsync(isBackOfficeRequest: false, cancellationToken);
 
-		var effective = await ToApiDefinitionAsync(definition);
+		return await ToResolvedApiDefinitionAsync(definition);
+	}
 
-		// Resolution only returns an extending policy as the most specific part of a combined
-		// result. That result has the sources of the whole chain: saved under the extending
-		// policy's id it would copy everything it inherits into it.
+	/// <summary>
+	/// Retrieves what the node policy of a content node and culture inherits: the policy a request
+	/// for that node would get if that policy weren't there. An "inherit and add" policy adds its
+	/// sources to it; a complete policy takes its place. The node policy doesn't have to exist yet.
+	/// </summary>
+	/// <param name="contentKey">The key of the content node of the node policy.</param>
+	/// <param name="culture">
+	/// The culture of the node policy. Leave out for the policy for all cultures: it applies to
+	/// requests in every culture, which can inherit different policies, so the answer is then for
+	/// the default language.
+	/// </param>
+	/// <param name="cancellationToken">A cancellation token to observe while waiting for the task to complete.</param>
+	/// <returns>
+	/// The inherited policy, in the shape of <c>Definitions/effective</c>: the content node and
+	/// culture of the most specific policy it comes from (<c>null</c> for the global frontend
+	/// policy), and an empty id when it combines a policy with the policies extending it.
+	/// </returns>
+	/// <response code="404">The content node doesn't exist or is in the recycle bin.</response>
+	[HttpGet("Definitions/inherited")]
+	[MapToApiVersion("1.0")]
+	[ProducesResponseType(typeof(CspApiDefinition), 200)]
+	[ProducesResponseType(404)]
+	public async Task<ActionResult<CspApiDefinition>> GetInheritedDefinition(
+		[FromQuery] Guid contentKey,
+		string? culture = null,
+		CancellationToken cancellationToken = default)
+	{
+		if (!await _cspService.ContentNodeExistsAsync(contentKey, cancellationToken))
+		{
+			return NotFound();
+		}
+
+		var definition = await _cspService.ResolveInheritedCspDefinitionAsync(contentKey, culture, cancellationToken)
+			?? await _cspService.GetCspDefinitionAsync(isBackOfficeRequest: false, cancellationToken);
+
+		return await ToResolvedApiDefinitionAsync(definition);
+	}
+
+	// A resolved policy is only an extending policy as the most specific part of a combined
+	// result. That result has the sources of the whole chain: saved under the extending policy's
+	// id it would copy everything it inherits into it, so it gets the empty id.
+	private async Task<CspApiDefinition> ToResolvedApiDefinitionAsync(CspDefinition definition)
+	{
+		var resolved = await ToApiDefinitionAsync(definition);
+
 		if (definition.Inheritance == CspPolicyInheritance.Extend)
 		{
-			effective.Id = Guid.Empty;
-			foreach (var source in effective.Sources)
+			resolved.Id = Guid.Empty;
+			foreach (var source in resolved.Sources)
 			{
 				source.DefinitionId = Guid.Empty;
 			}
 		}
 
-		return effective;
+		return resolved;
 	}
 
 	/// <summary>
@@ -194,7 +237,7 @@ public class DefinitionsController : CspManagerControllerBase
 					Inheritance = p.Inheritance,
 					AppliesTo = p.AppliesTo,
 					Enabled = p.Enabled,
-					IsOrphaned = node is not { IsUsable: true } || (p.Culture is not null && !languages.Contains(p.Culture)),
+					IsOrphaned = IsOrphaned(node, p.Culture, languages),
 				};
 			})
 			.OrderBy(p => p.IsOrphaned)
@@ -298,6 +341,49 @@ public class DefinitionsController : CspManagerControllerBase
 	}
 
 	/// <summary>
+	/// Builds the node policy that <c>create-from-frontend</c> would create, without saving it: a
+	/// draft to edit first. Post it to <c>Definitions/save</c> to create the policy.
+	/// </summary>
+	/// <param name="contentKey">The key of a content node that has no node policy for the culture yet.</param>
+	/// <param name="culture">The ISO code of one of the site's languages. Leave out for a policy for all cultures.</param>
+	/// <param name="inheritance">
+	/// <see cref="CspPolicyInheritance.Replace"/> (the default) for a complete policy, as a copy of
+	/// the policy the node gets today; <see cref="CspPolicyInheritance.Extend"/> for a policy
+	/// without sources, which adds its own sources to that policy.
+	/// </param>
+	/// <param name="appliesTo">
+	/// <see cref="CspPolicyScope.Descendants"/> (the default) for the node and the pages below it;
+	/// <see cref="CspPolicyScope.NodeOnly"/> for the node alone.
+	/// </param>
+	/// <param name="cancellationToken">A cancellation token to observe while waiting for the task to complete.</param>
+	/// <returns>The unsaved node policy, with the empty id.</returns>
+	/// <response code="400">
+	/// The node doesn't exist or is in the recycle bin, the culture isn't a language, or the node
+	/// already has a policy for the culture.
+	/// </response>
+	[HttpGet("Definitions/draft")]
+	[MapToApiVersion("1.0")]
+	[ProducesResponseType(typeof(CspApiDefinition), 200)]
+	[ProducesResponseType(typeof(ProblemDetails), 400)]
+	public async Task<IActionResult> GetDraft(
+		[FromQuery] Guid contentKey,
+		[FromQuery] string? culture = null,
+		[FromQuery] CspPolicyInheritance inheritance = CspPolicyInheritance.Replace,
+		[FromQuery] CspPolicyScope appliesTo = CspPolicyScope.Descendants,
+		CancellationToken cancellationToken = default)
+	{
+		try
+		{
+			var draft = await _cspService.BuildCspDefinitionForNodeAsync(contentKey, culture, inheritance, appliesTo, cancellationToken);
+			return Ok(await ToApiDefinitionAsync(draft));
+		}
+		catch (CspDefinitionValidationException ex)
+		{
+			return CspValidationProblem(ex);
+		}
+	}
+
+	/// <summary>
 	/// Deletes a node policy. The global frontend and backoffice policies cannot be deleted.
 	/// </summary>
 	/// <param name="id">The id of the node policy.</param>
@@ -336,14 +422,24 @@ public class DefinitionsController : CspManagerControllerBase
 			return CspApiDefinition.FromCspDefinition(definition);
 		}
 
-		// The hostnames only say where the policy applies: most nodes with a policy have none.
-		var domainNode = await _domainNodes.GetDomainNodeAsync(contentKey);
+		var node = _domainNodes.GetContentNodes([contentKey]).GetValueOrDefault(contentKey);
+		// The hostnames only say where the policy applies: most nodes with a policy have none, and
+		// a node that is gone or in the recycle bin is never served on its hostnames.
+		var hostnames = node is { IsUsable: true } ? await _domainNodes.GetHostnamesAsync(contentKey) : [];
+		// The languages are only needed for a policy for one culture.
+		var languages = definition.Culture is null ? null : await GetLanguageIsoCodesAsync();
 		return CspApiDefinition.FromCspDefinition(
 			definition,
-			domainNode?.Name ?? _domainNodes.GetContentNodes([contentKey]).GetValueOrDefault(contentKey)?.Name,
-			domainNode?.Domains.Select(d => new CspApiDomainName { Name = d.Name, Culture = d.Culture }),
-			_options.CurrentValue.DisabledNodePolicyBehavior);
+			node?.Name,
+			hostnames.Select(d => new CspApiDomainName { Name = d.Name, Culture = d.Culture }),
+			_options.CurrentValue.DisabledNodePolicyBehavior,
+			IsOrphaned(node, definition.Culture, languages));
 	}
+
+	// A policy applies to nothing when its node is never served (deleted, or in the recycle bin)
+	// or its culture is no longer a language.
+	private static bool IsOrphaned(CspDomainNodeLookup.ContentNode? node, string? culture, HashSet<string>? languages)
+		=> node is not { IsUsable: true } || (culture is not null && languages?.Contains(culture) != true);
 
 	private async Task<HashSet<string>> GetLanguageIsoCodesAsync()
 		=> (await _languageService.GetAllAsync()).Select(l => l.IsoCode).ToHashSet(StringComparer.OrdinalIgnoreCase);

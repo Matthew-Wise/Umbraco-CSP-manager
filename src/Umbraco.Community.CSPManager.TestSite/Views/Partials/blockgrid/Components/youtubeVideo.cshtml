@@ -1,0 +1,15 @@
+@inherits UmbracoViewPage<BlockGridItem<YoutubeVideo>>
+@{
+    var title = string.IsNullOrWhiteSpace(Model.Content.Title) ? "Video" : Model.Content.Title;
+    var src = $"https://www.youtube-nocookie.com/embed/{Uri.EscapeDataString(Model.Content.VideoId ?? string.Empty)}";
+}
+@* Needs www.youtube-nocookie.com on frame-src. *@
+<figure class="block block--video">
+    @if (!string.IsNullOrWhiteSpace(Model.Content.Title))
+    {
+        <figcaption>@Model.Content.Title</figcaption>
+    }
+    <div class="block--video__frame">
+        <iframe src="@src" title="@title" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+    </div>
+</figure>

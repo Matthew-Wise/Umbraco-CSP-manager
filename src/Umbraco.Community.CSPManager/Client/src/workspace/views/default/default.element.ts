@@ -1,15 +1,19 @@
-import { css, customElement, html, state, when } from '@umbraco-cms/backoffice/external/lit';
+import { css, customElement, html, nothing, state, when } from '@umbraco-cms/backoffice/external/lit';
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
 import { UMB_MODAL_MANAGER_CONTEXT } from '@umbraco-cms/backoffice/modal';
 import type { UmbModalManagerContext } from '@umbraco-cms/backoffice/modal';
 import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification';
 import type { UmbNotificationContext } from '@umbraco-cms/backoffice/notification';
-import type { CspApiDefinitionSource } from '@/api';
+import { UMB_APP_LANGUAGE_CONTEXT } from '@umbraco-cms/backoffice/language';
+import { CspPolicyScope, type CspApiDefinition, type CspApiDefinitionSource } from '@/api';
+import { cultureLabel } from '@/node-policy-label';
+import { documentEditPath } from '@/paths';
 import {
 	UmbCspManagerWorkspaceContext,
 	UMB_CSP_MANAGER_WORKSPACE_CONTEXT,
 	type WorkspaceState,
 } from '../../context/workspace.context.js';
+import { renderPolicyOrigin } from '../policy-origin.js';
 import type { UUIInputElement } from '@umbraco-cms/backoffice/external/uui';
 
 @customElement('umb-csp-default-view')
@@ -17,6 +21,8 @@ export class UmbCspDefaultViewElement extends UmbLitElement {
 	#workspaceContext?: UmbCspManagerWorkspaceContext;
 	#modalManager?: UmbModalManagerContext;
 	#notificationContext?: UmbNotificationContext;
+	// The request the shown inherited policy is from. The workspace hands out the same one for a policy.
+	#inheritedRequest?: Promise<CspApiDefinition | undefined>;
 
 	@state()
 	private _workspaceState: WorkspaceState = {
@@ -30,7 +36,22 @@ export class UmbCspDefaultViewElement extends UmbLitElement {
 	private _invalidSources: Array<string> = [];
 
 	@state()
-	private _isDomainPolicy = false;
+	private _isNodePolicy = false;
+
+	/** An "inherit and add" policy: only its sources and its on/off switch are its own. */
+	@state()
+	private _isExtending = false;
+
+	/** What an "inherit and add" policy adds to: its sources are shown locked, below the policy's own. */
+	@state()
+	private _inherited?: CspApiDefinition;
+
+	@state()
+	private _inheritedLoading = false;
+
+	/** On a site with one language a policy for all cultures inherits the same for every request. */
+	@state()
+	private _hasSeveralLanguages = false;
 
 	@state()
 	private _expandedSources = new Set<number>();
@@ -48,13 +69,20 @@ export class UmbCspDefaultViewElement extends UmbLitElement {
 
 			this.observe(context.state, (state) => {
 				this._workspaceState = state;
-				this._isDomainPolicy = context.isDomainPolicy();
+				this._isNodePolicy = context.isNodePolicy();
+				this._isExtending = context.isExtending();
 				if (state.error) {
 					this._invalidSources = (state.error.cause as string[] | undefined) ?? [];
 				} else {
 					this._invalidSources = [];
 				}
+				this.#loadInherited();
 			});
+		});
+
+		// The languages the backoffice has already loaded.
+		this.consumeContext(UMB_APP_LANGUAGE_CONTEXT, (context) => {
+			this.observe(context?.languages, (languages) => (this._hasSeveralLanguages = (languages?.length ?? 0) > 1));
 		});
 
 		this.consumeContext(UMB_MODAL_MANAGER_CONTEXT, (context) => {
@@ -64,6 +92,26 @@ export class UmbCspDefaultViewElement extends UmbLitElement {
 		this.consumeContext(UMB_NOTIFICATION_CONTEXT, (context) => {
 			this.#notificationContext = context;
 		});
+	}
+
+	// Only an "inherit and add" policy that applies to something has inherited sources to show.
+	// Not while another policy is loading: the definition is still the previous one then.
+	async #loadInherited() {
+		const { definition, loading } = this._workspaceState;
+		const request =
+			!loading && this._isExtending && !definition?.isOrphaned ? this.#workspaceContext?.getInherited() : undefined;
+		if (request === this.#inheritedRequest) return;
+
+		this.#inheritedRequest = request;
+		this._inherited = undefined;
+		this._inheritedLoading = request !== undefined;
+		if (!request) return;
+
+		const inherited = await request;
+		if (request !== this.#inheritedRequest) return;
+
+		this._inherited = inherited;
+		this._inheritedLoading = false;
 	}
 
 	private _toggleSourceExpansion(index: number) {
@@ -252,38 +300,61 @@ export class UmbCspDefaultViewElement extends UmbLitElement {
 		this.#workspaceContext?.updateDefinition(updatedDefinition);
 	}
 
-	// Only what the user can't see elsewhere: which hostnames the policy covers (every culture of the
-	// node), why an orphaned policy does nothing, and a link to the content node. Text bindings only.
-	private _renderDomainInfo() {
+	// What the policy is for (the content node, culture, kind and reach) and, when the node has
+	// hostnames, those. An orphaned policy says why it does nothing instead. Text bindings only.
+	private _renderNodeInfo() {
 		const definition = this._workspaceState.definition!;
-		const isOrphaned = !this._workspaceState.isNew && definition.domains.length === 0;
 		// A deleted node has no name; there is nothing to link to then.
 		const nodeExists = !!definition.contentName && !!definition.contentKey;
 
 		return html`
 			<uui-box
-				class="domain-info"
-				data-mark="csp-domain-info"
-				headline=${this.localize.term('cspManagerDomainPolicy_domainInfoHeadline')}>
-				<div class="domain-info-content">
-					${isOrphaned
-						? html`<p>${this.localize.term('cspManagerDomainPolicy_orphanedPolicyInfo')}</p>`
+				class="node-info"
+				data-mark="csp-node-info"
+				headline=${this.localize.term('cspManagerNodePolicy_nodeInfoHeadline')}>
+				<div class="node-info-content">
+					${definition.isOrphaned
+						? html`<p data-mark="csp-node-orphaned">${this.localize.term('cspManagerNodePolicy_orphanedPolicyInfo')}</p>`
 						: html`
-								<div class="hostnames">
-									<span>${this.localize.term('cspManagerDomainPolicy_appliesTo')}</span>
-									<ul data-mark="csp-domain-hostnames">
-										${definition.domains.map((domain) => html`<li>${domain.name}</li>`)}
-									</ul>
-								</div>
+								<dl>
+									<dt>${this.localize.term('cspManagerNodePolicy_cultureLabel')}</dt>
+									<dd data-mark="csp-node-culture">${cultureLabel(this.localize, definition.culture)}</dd>
+									<dt>${this.localize.term('cspManagerNodePolicy_inheritanceLabel')}</dt>
+									<dd data-mark="csp-node-inheritance">
+										${this.localize.term(
+											this._isExtending
+												? 'cspManagerNodePolicy_inheritanceExtend'
+												: 'cspManagerNodePolicy_inheritanceReplace',
+										)}
+									</dd>
+									<dt>${this.localize.term('cspManagerNodePolicy_appliesToLabel')}</dt>
+									<dd data-mark="csp-node-applies-to">
+										${this.localize.term(
+											definition.appliesTo === CspPolicyScope.NODE_ONLY
+												? 'cspManagerNodePolicy_appliesToNodeOnly'
+												: 'cspManagerNodePolicy_appliesToDescendants',
+										)}
+									</dd>
+									${definition.domains.length > 0
+										? html`
+												<dt>${this.localize.term('cspManagerNodePolicy_hostnamesLabel')}</dt>
+												<dd>
+													<ul data-mark="csp-node-hostnames">
+														${definition.domains.map((domain) => html`<li>${domain.name}</li>`)}
+													</ul>
+												</dd>
+											`
+										: ''}
+								</dl>
 							`}
 					${nodeExists
 						? html`
 								<uui-button
 									look="secondary"
-									href=${`section/content/workspace/document/edit/${encodeURIComponent(definition.contentKey!)}`}
-									label=${this.localize.term('cspManagerDomainPolicy_openContent')}>
+									href=${documentEditPath(definition.contentKey!)}
+									label=${this.localize.term('cspManagerNodePolicy_openContent')}>
 									<uui-icon name="icon-document"></uui-icon>
-									${this.localize.term('cspManagerDomainPolicy_openContent')}
+									${this.localize.term('cspManagerNodePolicy_openContent')}
 								</uui-button>
 							`
 						: ''}
@@ -302,7 +373,86 @@ export class UmbCspDefaultViewElement extends UmbLitElement {
 		}
 
 		return html`
-			${this._isDomainPolicy ? this._renderDomainInfo() : ''}
+			${this._isNodePolicy ? this._renderNodeInfo() : ''}
+			${this._isExtending ? '' : this._renderDirectives()}
+			<uui-box headline="Sources">
+				<p data-mark="csp-sources-intro">
+					${this._isExtending
+						? this.localize.term('cspManagerNodePolicy_extendSourcesIntro')
+						: 'Manage CSP sources and their directives. Each source defines what content can be loaded and which CSP directives apply to it.'}
+				</p>
+				${this._renderSources()}
+			</uui-box>
+			${this._renderInherited()}
+		`;
+	}
+
+	// The sources an "inherit and add" policy adds to. Read-only: they belong to other policies.
+	private _renderInherited() {
+		const definition = this._workspaceState.definition;
+		if (!this._isExtending || !definition || definition.isOrphaned) {
+			return nothing;
+		}
+
+		return html`
+			<uui-box
+				data-mark="csp-inherited-sources"
+				headline=${this.localize.term('cspManagerNodePolicy_inheritedHeadline')}>
+				<p>${this.localize.term('cspManagerNodePolicy_inheritedIntro')}</p>
+				${this._renderInheritedSources(definition)}
+			</uui-box>
+		`;
+	}
+
+	private _renderInheritedSources(definition: CspApiDefinition) {
+		if (this._inheritedLoading) {
+			return html`<uui-loader></uui-loader>`;
+		}
+
+		const inherited = this._inherited;
+		if (!inherited) {
+			return html`<p class="note">${this.localize.term('cspManagerNodePolicy_inheritedLoadFailed')}</p>`;
+		}
+
+		return html`
+			<div class="inherited-from" data-mark="csp-inherited-from">
+				<strong>${this.localize.term('cspManagerNodePolicy_inheritedFromLabel')}</strong>
+				${renderPolicyOrigin(this.localize, inherited, this.#workspaceContext?.getUnique())}
+			</div>
+			${!definition.culture && this._hasSeveralLanguages
+				? html`<p class="note" data-mark="csp-inherited-default-language">
+						${this.localize.term('cspManagerNodePolicy_inheritedDefaultLanguage')}
+					</p>`
+				: nothing}
+			${inherited.enabled
+				? nothing
+				: html`<p class="note" data-mark="csp-inherited-switched-off">
+						${this.localize.term('cspManagerNodePolicy_inheritedSwitchedOff')}
+					</p>`}
+			${inherited.sources.length === 0
+				? html`<div class="empty-state"><p>${this.localize.term('cspManagerNodePolicy_inheritedEmpty')}</p></div>`
+				: inherited.sources.map(
+						(source) => html`
+							<div class="source-item" data-mark="csp-inherited-source">
+								<div class="source-header locked">
+									<uui-icon name="icon-lock" class="lock-icon"></uui-icon>
+									<div class="source-header-content">
+										<h4>${source.source}</h4>
+										<span class="source-summary">${source.directives.join(', ')}</span>
+									</div>
+									<uui-tag look="secondary">${this.localize.term('cspManagerNodePolicy_inheritedLocked')}</uui-tag>
+								</div>
+							</div>
+						`,
+					)}
+		`;
+	}
+
+	// upgrade-insecure-requests belongs to a complete policy: an extending one takes it from its base.
+	private _renderDirectives() {
+		if (!this._workspaceState.definition) return '';
+
+		return html`
 			<uui-box headline="Directives">
 				<uui-form-layout-item>
 					<uui-label slot="label" for="insecure-requests">Upgrade Insecure Requests</uui-label>
@@ -321,11 +471,13 @@ export class UmbCspDefaultViewElement extends UmbLitElement {
 					</div>
 				</uui-form-layout-item>
 			</uui-box>
-			<uui-box headline="Sources">
-				<p>
-					Manage CSP sources and their directives. Each source defines what content can be loaded and which CSP
-					directives apply to it.
-				</p>
+		`;
+	}
+
+	private _renderSources() {
+		if (!this._workspaceState.definition) return '';
+
+		return html`
 				${this._workspaceState.definition.sources.length === 0
 					? html`
 							<div class="empty-state">
@@ -428,31 +580,41 @@ export class UmbCspDefaultViewElement extends UmbLitElement {
 					<uui-icon name="add"></uui-icon>
 					Add Source
 				</uui-button>
-			</uui-box>
 		`;
 	}
 
 	static styles = [
 		css`
-			.domain-info-content {
+			.node-info-content {
 				display: flex;
-				align-items: center;
+				align-items: flex-start;
 				justify-content: space-between;
 				gap: var(--uui-size-space-4);
 			}
 
-			.hostnames {
+			.node-info-content dl {
 				flex: 1;
+				display: grid;
+				grid-template-columns: max-content 1fr;
+				gap: var(--uui-size-space-2) var(--uui-size-space-5);
+				margin: 0;
+			}
+
+			.node-info-content dt {
 				color: var(--uui-color-text-alt);
 			}
 
-			.hostnames ul {
-				margin: var(--uui-size-space-1) 0 0;
-				padding-left: var(--uui-size-space-5);
-				color: var(--uui-color-text);
+			.node-info-content dd {
+				margin: 0;
 			}
 
-			.domain-info-content p {
+			.node-info-content ul {
+				margin: 0;
+				padding: 0;
+				list-style: none;
+			}
+
+			.node-info-content p {
 				margin: 0;
 				flex: 1;
 				color: var(--uui-color-text-alt);
@@ -491,6 +653,35 @@ export class UmbCspDefaultViewElement extends UmbLitElement {
 
 			.source-header:hover {
 				background-color: var(--uui-color-surface-emphasis);
+			}
+
+			.source-header.locked {
+				justify-content: flex-start;
+				gap: var(--uui-size-space-4);
+				cursor: default;
+				color: var(--uui-color-text-alt);
+			}
+
+			.source-header.locked:hover {
+				background-color: var(--uui-color-surface-alt);
+			}
+
+			.lock-icon {
+				flex: none;
+			}
+
+			.inherited-from {
+				display: flex;
+				align-items: center;
+				gap: var(--uui-size-space-4);
+				margin-bottom: var(--uui-size-space-4);
+			}
+
+			.note {
+				margin-top: 0;
+				padding: var(--uui-size-space-3) var(--uui-size-space-4);
+				border-radius: var(--uui-border-radius);
+				background-color: var(--uui-color-surface-alt);
 			}
 
 			.source-header-content {

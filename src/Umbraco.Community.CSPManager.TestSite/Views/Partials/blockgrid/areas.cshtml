@@ -1,11 +1,13 @@
-﻿@using Umbraco.Extensions
+@using Umbraco.Extensions
 @inherits Umbraco.Cms.Web.Common.Views.UmbracoViewPage<Umbraco.Cms.Core.Models.Blocks.BlockGridItem>
+@* Umbraco's default block grid partials set the grid sizes in style attributes. A policy without
+   'unsafe-inline' on style-src blocks those, so this test site uses the data attributes instead (see /css/site.css). *@
 @{
     if (Model?.Areas.Any() != true) { return; }
 }
 
 <div class="umb-block-grid__area-container"
-     style="--umb-block-grid--area-grid-columns: @(Model.AreaGridColumns?.ToString() ?? Model.GridColumns?.ToString() ?? "12");">
+     data-area-grid-columns="@(Model.AreaGridColumns?.ToString() ?? Model.GridColumns?.ToString() ?? "12")">
     @foreach (var area in Model.Areas)
     {
         @await Html.GetBlockGridItemAreaHtmlAsync(area)

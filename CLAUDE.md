@@ -8,7 +8,7 @@ CSP management package for Umbraco CMS. Monorepo with 3 independently releasable
 src/
 ├── Umbraco.Community.CSPManager/          # Main package (NuGet)
 │   └── Client/                            # TypeScript/Lit frontend
-├── Umbraco.Community.CSPManager.TestSite/ # Dev/testing site (port 44370)
+├── Umbraco.Community.CSPManager.TestSite/ # Dev/testing site (port 44370): two sample sites, see its README
 ├── Umbraco.Community.CSPManager.DevSetup/ # Dev-only helpers shared by the test sites (never packed)
 ├── Umbraco.Community.CSPManager.Tests/    # Unit/integration tests
 ├── Umbraco.Community.CSPManager.Benchmarks/
@@ -36,6 +36,11 @@ src/
   `ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/Umbraco.Community.CSPManager.TestSite --launch-profile Umbraco.Web.UI`
 - Running a test site rewrites files under its folder (uSync exports, `appsettings.json`, views).
   Don't commit them: `git checkout -- src/Umbraco.Community.CSPManager.TestSite` afterwards.
+- One test site process at a time: stopping `dotnet run` can leave the site itself running, and two on
+  the same SQLite file hang with "database table is locked". Check `pgrep -f CSPManager.TestSite` is
+  empty before starting it again.
+- A client change makes the next `dotnet run` rebuild the client and then fail on a missing hashed
+  file ("No file exists for the asset"). Run it again, or run `npm run build` in `Client` first.
 - Client and Playwright commands: see `src/Umbraco.Community.CSPManager/Client/CLAUDE.md`
 
 ## Releasing

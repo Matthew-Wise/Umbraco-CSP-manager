@@ -32,13 +32,36 @@ test.describe("CSP Manager Section & Dashboard", () => {
 		});
 	}
 
-	test("Add Domain Policy opens the content picker", async ({ umbracoUi }) => {
+	// The cards have texts of different lengths: the buttons line up on the bottom edge all the same.
+	test("The buttons of the cards sit on one line at the bottom", async ({ umbracoUi }) => {
+		const csp = new CspTestHelpers(umbracoUi);
+		await umbracoUi.page.setViewportSize({ width: 1600, height: 900 });
+
+		const buttons = csp.dashboard().locator("uui-card uui-button");
+		await expect(buttons).toHaveCount(3);
+		const boxes = await buttons.evaluateAll((elements) =>
+			elements.map((element) => {
+				const button = element.getBoundingClientRect();
+				const card = element.closest("uui-card")!.getBoundingClientRect();
+				return { top: button.top, bottom: button.bottom, cardBottom: card.bottom };
+			}),
+		);
+
+		// One row of cards, one line of buttons, each the same distance from the bottom of its card.
+		expect(new Set(boxes.map((box) => Math.round(box.cardBottom))).size).toBe(1);
+		expect(new Set(boxes.map((box) => Math.round(box.bottom))).size).toBe(1);
+		for (const box of boxes) {
+			expect(box.cardBottom - box.bottom).toBeLessThan(40);
+		}
+	});
+
+	test("Add Node Policy opens the content picker", async ({ umbracoUi }) => {
 		const csp = new CspTestHelpers(umbracoUi);
 
-		await csp.dashboard().getByRole("button", { name: EntityActions.addDomainPolicy, exact: true }).click();
+		await csp.dashboard().getByRole("button", { name: EntityActions.addNodePolicy, exact: true }).click();
 
-		await expect(csp.addDomainPolicyModal().locator("umb-body-layout")).toBeVisible();
-		await csp.addDomainPolicyModal().getByRole("button", { name: "Cancel" }).click();
-		await expect(csp.addDomainPolicyModal()).toHaveCount(0);
+		await expect(csp.addNodePolicyModal().locator("umb-body-layout")).toBeVisible();
+		await csp.addNodePolicyModal().getByRole("button", { name: "Cancel" }).click();
+		await expect(csp.addNodePolicyModal()).toHaveCount(0);
 	});
 });

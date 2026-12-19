@@ -1,0 +1,111 @@
+﻿@using System.Globalization
+@using System.Text.Json
+@inherits UmbracoViewPage
+@{
+    Layout = null;
+
+    // Both sample sites share this layout. Each site's home page holds its own Site Settings node.
+    var home = Model.Root();
+    var settings = home.FirstChild<SiteSettings>();
+    var siteName = settings?.SiteName ?? home.Name;
+    var culture = CultureInfo.CurrentCulture.Name;
+
+    var metaTitle = (Model as ISeoComposition)?.MetaTitle;
+    var pageTitle = string.IsNullOrWhiteSpace(metaTitle) ? Model.Name : metaTitle;
+    var title = Model.Id == home.Id ? siteName : $"{pageTitle} | {siteName}";
+    var metaDescription = (Model as ISeoComposition)?.MetaDescription;
+
+    // The family parameter of a Google Fonts address, e.g. "Fraunces:wght@400;700". The CSS name is the part before ':'.
+    var fontsFamily = settings?.GoogleFontsFamily;
+    var fontName = string.IsNullOrWhiteSpace(fontsFamily) ? null : fontsFamily.Split(':')[0].Replace('+', ' ');
+
+    var navigation = home.Children()
+        .Where(x => x.IsVisible() && x is not SiteSettings)
+        .ToList();
+}
+<!DOCTYPE html>
+<html lang="@culture">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@title</title>
+    @if (!string.IsNullOrWhiteSpace(metaDescription))
+    {
+        <meta name="description" content="@metaDescription" />
+    }
+    @if (fontName is not null)
+    {
+        @* Needs fonts.googleapis.com on style-src and fonts.gstatic.com on font-src. *@
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=@fontsFamily&display=swap" />
+    }
+    <link rel="stylesheet" href="/css/site.css" />
+    @if (fontName is not null)
+    {
+        @* An inline style block: allowed by the nonce CSP Manager adds to style-src, not by 'unsafe-inline'. *@
+        <style csp-manager-add-nonce="true">
+            :root { --font-display: "@fontName", Georgia, serif; }
+        </style>
+    }
+    @RenderSection("Head", false)
+</head>
+<body class="site-@home.UrlSegment">
+    <header class="site-header">
+        <div class="site-header__inner">
+            <a class="site-header__brand" href="@home.Url()">@siteName</a>
+            <nav class="site-nav" aria-label="Main">
+                <ul>
+                    @foreach (var item in navigation)
+                    {
+                        var isCurrent = Model.Path.Split(',').Contains(item.Id.ToString());
+                        <li><a href="@item.Url()" aria-current="@(isCurrent ? "page" : null)">@item.Name</a></li>
+                    }
+                </ul>
+            </nav>
+            @if (Model.Cultures.Count > 1)
+            {
+                <nav class="language-switch" aria-label="Language">
+                    <ul>
+                        @foreach (var pageCulture in Model.Cultures.Keys.Order())
+                        {
+                            var info = CultureInfo.GetCultureInfo(pageCulture);
+                            var isCurrent = string.Equals(pageCulture, culture, StringComparison.OrdinalIgnoreCase);
+                            <li>
+                                <a href="@Model.Url(pageCulture)" hreflang="@pageCulture" lang="@pageCulture" aria-current="@(isCurrent ? "true" : null)" title="@info.NativeName">@info.TwoLetterISOLanguageName.ToUpperInvariant()</a>
+                            </li>
+                        }
+                    </ul>
+                </nav>
+            }
+        </div>
+    </header>
+
+    <main class="site-main">
+        @RenderBody()
+    </main>
+
+    <footer class="site-footer">
+        <p>@(settings?.FooterText ?? siteName)</p>
+    </footer>
+
+    @switch (settings?.AnalyticsProvider)
+    {
+        case "Google Analytics" when !string.IsNullOrWhiteSpace(settings.AnalyticsId):
+            @* Needs *.googletagmanager.com on script-src and the Google Analytics hosts on connect-src and img-src. *@
+            <script async src="https://www.googletagmanager.com/gtag/js?id=@settings.AnalyticsId"></script>
+            <script csp-manager-add-nonce="true">
+                window.dataLayer = window.dataLayer || [];
+                function gtag() { dataLayer.push(arguments); }
+                gtag("js", new Date());
+                gtag("config", @Html.Raw(JsonSerializer.Serialize(settings.AnalyticsId)));
+            </script>
+            break;
+        case "Plausible" when !string.IsNullOrWhiteSpace(settings.AnalyticsId):
+            @* Needs plausible.io on script-src and connect-src. *@
+            <script defer data-domain="@settings.AnalyticsId" src="https://plausible.io/js/script.js"></script>
+            break;
+    }
+    @RenderSection("Scripts", false)
+</body>
+</html>

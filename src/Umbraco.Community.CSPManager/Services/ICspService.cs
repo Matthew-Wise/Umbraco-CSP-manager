@@ -101,6 +101,28 @@ public interface ICspService
 	Task<CspDefinition?> ResolveCspDefinitionAsync(Guid? contentKey, Guid? domainContentKey, string? culture, CancellationToken cancellationToken);
 
 	/// <summary>
+	/// Resolves what the node policy of a content node and culture inherits: the policy a request
+	/// for that node would get if that policy weren't there. It is what an
+	/// <see cref="CspPolicyInheritance.Extend"/> policy adds its sources to, and what a
+	/// <see cref="CspPolicyInheritance.Replace"/> policy takes the place of. The policy itself
+	/// doesn't have to exist (yet).
+	/// </summary>
+	/// <param name="contentKey">The key of the content node of the policy.</param>
+	/// <param name="culture">
+	/// The culture of the policy, or <c>null</c> for the policy for all cultures. That policy
+	/// applies to requests in every culture, which can inherit different policies: the answer is
+	/// then for the default language.
+	/// </param>
+	/// <param name="cancellationToken">A cancellation token to observe while waiting for the task to complete.</param>
+	/// <returns>
+	/// A new definition, resolved as by <see cref="ResolveCspDefinitionAsync"/> from the policies
+	/// that come after that policy: the node's own for the fallback languages and for all cultures,
+	/// then those of the nodes above it. <c>null</c> when none of them applies and the global
+	/// frontend policy is inherited.
+	/// </returns>
+	Task<CspDefinition?> ResolveInheritedCspDefinitionAsync(Guid contentKey, string? culture, CancellationToken cancellationToken);
+
+	/// <summary>
 	/// Retrieves every node policy, including orphaned ones whose node was deleted or is in the recycle bin.
 	/// </summary>
 	/// <param name="cancellationToken">A cancellation token to observe while waiting for the task to complete.</param>
@@ -157,6 +179,32 @@ public interface ICspService
 	/// already has a policy for that culture.
 	/// </exception>
 	Task<CspDefinition> CreateCspDefinitionForNodeAsync(
+		Guid contentKey,
+		string? culture,
+		CspPolicyInheritance inheritance,
+		CspPolicyScope appliesTo,
+		CancellationToken cancellationToken);
+
+	/// <summary>
+	/// Builds the node policy that <see cref="CreateCspDefinitionForNodeAsync(Guid, string?, CspPolicyInheritance, CspPolicyScope, CancellationToken)"/>
+	/// would create, without saving it: a draft to edit first. It has the empty id, so saving it
+	/// with <see cref="SaveCspDefinitionAsync"/> creates the policy.
+	/// </summary>
+	/// <param name="contentKey">The key of the content node.</param>
+	/// <param name="culture">The ISO code of one of the site's languages, or <c>null</c> for all cultures.</param>
+	/// <param name="inheritance">
+	/// <see cref="CspPolicyInheritance.Replace"/> starts the policy as a copy of the policy the node
+	/// gets today for that culture; <see cref="CspPolicyInheritance.Extend"/> starts it without
+	/// sources, since it inherits them.
+	/// </param>
+	/// <param name="appliesTo">Whether the policy also applies to the pages below the node.</param>
+	/// <param name="cancellationToken">A cancellation token to observe while waiting for the task to complete.</param>
+	/// <returns>The unsaved node policy.</returns>
+	/// <exception cref="CspDefinitionValidationException">
+	/// The node doesn't exist, is in the recycle bin, the culture isn't a language, or the node
+	/// already has a policy for that culture.
+	/// </exception>
+	Task<CspDefinition> BuildCspDefinitionForNodeAsync(
 		Guid contentKey,
 		string? culture,
 		CspPolicyInheritance inheritance,

@@ -20,7 +20,7 @@ namespace Umbraco.Cms.Web.Common.PublishedModels
 {
 	/// <summary>Content Page</summary>
 	[PublishedModel("contentPage")]
-	public partial class ContentPage : PublishedContentModel, ICspSettings
+	public partial class ContentPage : PublishedContentModel, IMainContentComposition, ISeoComposition, IVisibilityComposition
 	{
 		// helpers
 #pragma warning disable 0109 // new is redundant
@@ -50,10 +50,34 @@ namespace Umbraco.Cms.Web.Common.PublishedModels
 		// properties
 
 		///<summary>
-		/// Apply nonce
+		/// Main Content: The body of the page: text, videos, maps and the ticket checkout.
 		///</summary>
 		[global::System.CodeDom.Compiler.GeneratedCodeAttribute("Umbraco.ModelsBuilder.Embedded", "")]
-		[ImplementPropertyType("applyNonce")]
-		public virtual bool ApplyNonce => global::Umbraco.Cms.Web.Common.PublishedModels.CspSettings.GetApplyNonce(this, _publishedValueFallback);
+		[global::System.Diagnostics.CodeAnalysis.MaybeNull]
+		[ImplementPropertyType("mainContent")]
+		public virtual global::Umbraco.Cms.Core.Models.Blocks.BlockGridModel MainContent => global::Umbraco.Cms.Web.Common.PublishedModels.MainContentComposition.GetMainContent(this, _publishedValueFallback);
+
+		///<summary>
+		/// Meta Description: The summary shown in search results.
+		///</summary>
+		[global::System.CodeDom.Compiler.GeneratedCodeAttribute("Umbraco.ModelsBuilder.Embedded", "")]
+		[global::System.Diagnostics.CodeAnalysis.MaybeNull]
+		[ImplementPropertyType("metaDescription")]
+		public virtual string MetaDescription => global::Umbraco.Cms.Web.Common.PublishedModels.SeoComposition.GetMetaDescription(this, _publishedValueFallback);
+
+		///<summary>
+		/// Meta Title: The title shown in search results and the browser tab. Falls back to the page name if this is not set.
+		///</summary>
+		[global::System.CodeDom.Compiler.GeneratedCodeAttribute("Umbraco.ModelsBuilder.Embedded", "")]
+		[global::System.Diagnostics.CodeAnalysis.MaybeNull]
+		[ImplementPropertyType("metaTitle")]
+		public virtual string MetaTitle => global::Umbraco.Cms.Web.Common.PublishedModels.SeoComposition.GetMetaTitle(this, _publishedValueFallback);
+
+		///<summary>
+		/// Hide From Navigation: Turn on to leave this page out of the menu. The page can still be visited. Off by default.
+		///</summary>
+		[global::System.CodeDom.Compiler.GeneratedCodeAttribute("Umbraco.ModelsBuilder.Embedded", "")]
+		[ImplementPropertyType("umbracoNaviHide")]
+		public virtual bool UmbracoNaviHide => global::Umbraco.Cms.Web.Common.PublishedModels.VisibilityComposition.GetUmbracoNaviHide(this, _publishedValueFallback);
 	}
 }

@@ -1,0 +1,24 @@
+@inherits UmbracoViewPage<BlockGridItem<TicketCheckout>>
+@*
+    Needs js.stripe.com on script-src and frame-src, hooks.stripe.com on frame-src (3D Secure)
+    and api.stripe.com on connect-src. The form itself is wired up by /js/checkout.js, so the
+    page needs no inline script.
+*@
+<section class="block block--checkout">
+    <h2>@Model.Content.Title</h2>
+    @if (!string.IsNullOrWhiteSpace(Model.Content.Text))
+    {
+        <p>@Model.Content.Text</p>
+    }
+    <form class="checkout" data-checkout data-publishable-key="@Model.Content.PublishableKey">
+        <label class="checkout__field">
+            Name on card
+            <input type="text" name="name" autocomplete="cc-name" required />
+        </label>
+        <div class="checkout__card" data-checkout-card></div>
+        <button type="submit" class="button" data-checkout-submit>Pay</button>
+        <p class="checkout__status" role="status" data-checkout-status>Loading Stripe.js…</p>
+    </form>
+</section>
+<script src="https://js.stripe.com/v3/"></script>
+<script src="/js/checkout.js" defer></script>

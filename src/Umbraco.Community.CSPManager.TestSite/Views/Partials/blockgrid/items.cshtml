@@ -1,5 +1,7 @@
-﻿@using Umbraco.Cms.Core.Models.Blocks
+@using Umbraco.Cms.Core.Models.Blocks
 @inherits Umbraco.Cms.Web.Common.Views.UmbracoViewPage<IEnumerable<BlockGridItem>>
+@* Umbraco's default block grid partials set the grid sizes in style attributes. A policy without
+   'unsafe-inline' on style-src blocks those, so this test site uses the data attributes instead (see /css/site.css). *@
 @{
     if (Model?.Any() != true) { return; }
 }
@@ -14,8 +16,7 @@
             data-content-element-type-key="@item.Content.ContentType.Key"
             data-element-key="@item.ContentKey"
             data-col-span="@item.ColumnSpan"
-            data-row-span="@item.RowSpan"
-            style=" --umb-block-grid--item-column-span: @item.ColumnSpan; --umb-block-grid--item-row-span: @item.RowSpan; ">
+            data-row-span="@item.RowSpan">
             @{
                 var partialViewName = "blockgrid/Components/" + item.Content.ContentType.Alias;
                 try
