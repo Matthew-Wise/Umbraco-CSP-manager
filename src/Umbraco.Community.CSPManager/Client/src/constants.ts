@@ -23,6 +23,13 @@ export const CspConstants = {
 		/** The folder under Frontend that holds the policies that apply to nothing. */
 		cspOrphanedPolicies: 'csp-orphaned-policies',
 	},
+	/** Flags on node policy tree items, shown as signs on their icon (`entity-signs/manifest.ts`). */
+	flags: {
+		complete: `${packageAlias}.NodePolicy.Complete`,
+		extend: `${packageAlias}.NodePolicy.InheritAndAdd`,
+		inactive: `${packageAlias}.NodePolicy.Inactive`,
+		nodeOnly: `${packageAlias}.NodePolicy.NodeOnly`,
+	},
 	workspace: {
 		alias: `${packageAlias}.Workspace`,
 		entityType: 'csp-policy',
@@ -40,13 +47,12 @@ export const CspConstants = {
 		settings: 'icon-settings',
 		evaluate: 'icon-locate',
 		effective: 'icon-eye',
-		nodePolicy: 'icon-document',
-		extendingNodePolicy: 'icon-add',
 		orphanedNodePolicy: 'icon-alert',
 		orphanedPoliciesFolder: 'icon-folder',
-		/** A content node without a policy of its own: its document type icon in grey, or this. */
+		/** A content node's icon when its document type has none, as in the Content tree. */
 		contentNode: 'icon-document',
-		contentNodeColor: 'color-grey',
+		/** A policy for one culture: the icon of Umbraco's languages. */
+		culturePolicy: 'icon-globe',
 	},
 	nodePolicy: {
 		addEntityActionAlias: `${packageAlias}.EntityAction.AddNodePolicy`,

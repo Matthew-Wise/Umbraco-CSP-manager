@@ -8,6 +8,7 @@ import { manifests as localization } from './localization/manifest';
 import { manifests as entityActions } from './entity-actions/manifest';
 import { manifests as modals } from './modals/manifest';
 import { manifests as conditions } from './conditions/manifest';
+import { manifests as entitySigns } from './entity-signs/manifest';
 
 // Job of the bundle is to collate all the manifests from different parts of the extension and load other manifests
 // We load this bundle from umbraco-package.json
@@ -22,4 +23,5 @@ export const manifests: Array<UmbExtensionManifest> = [
 	...entityActions,
 	...modals,
 	...conditions,
+	...entitySigns,
 ];

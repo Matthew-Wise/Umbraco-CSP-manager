@@ -32,9 +32,10 @@ Nothing is stored until you save. The saved policy appears below the Frontend no
 
 Below **Frontend**, the tree follows the Content tree: each policy sits where its content sits, so a policy is always below the policies it can inherit from. Only the branches that hold a policy are shown.
 
-- A policy for all cultures is named after its content. Inherit-and-add policies have a plus icon.
-- A policy for one culture is named after that culture (`en-GB`) and is the first item below its content.
-- Content without a policy of its own, shown only on the way to one (or holding only culture policies), has a grey icon. Clicking it opens nothing; its **Add Node Policy** action starts a policy for it.
+- Content has its document type's icon, as in the Content tree. A policy for all cultures is named after its content.
+- A policy for one culture has a globe icon, is named after that culture (`en-GB`) and is the first item below its content.
+- Signs on the icon say what kind of policy it is: a shield for a complete policy, a plus for inherit and add, a target for **This content only** and a pause for a policy that is switched off. Hover over them to read them.
+- Content without a policy of its own, shown only on the way to one (or holding only culture policies), is faded, as is a policy that is switched off. Clicking faded content opens nothing; its **Add Node Policy** action starts a policy for it.
 - Policies that apply to nothing are in a **Not in use** folder at the end (see [below](#hostnames-deleted-content-and-removed-languages)).
 
 For example, with a site policy, a Danish policy for the site and an inherit-and-add policy on one article:
@@ -111,7 +112,7 @@ For an inherit-and-add policy, **Evaluate** checks this effective policy too, be
 
 ## Disable or re-enable a policy
 
-Toggle the status switch under **Settings** to switch a node policy off without deleting it. It displays as `(inactive)` in the tree.
+Toggle the status switch under **Settings** to switch a node policy off without deleting it. It is faded in the tree, with a pause sign.
 
 - **Complete policy:** the content gets the policy it inherits (the nearest policy further up the tree, or the Frontend policy), or no header, depending on [`DisabledNodePolicyBehavior`](configuration#disablednodepolicybehavior).
 - **Inherit and add:** its extra sources are no longer added. The content keeps the policy it inherits.

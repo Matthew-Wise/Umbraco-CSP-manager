@@ -71,7 +71,10 @@ export default {
 		summaryFallback:
 			'This policy is switched off. Requests for %0% get the inherited policy: the nearest policy further up the content tree, or the Frontend policy.',
 		summaryNoHeader: 'This policy is switched off, so requests for %0% get no CSP header.',
-		treeInactive: '%0% (inactive)',
+		signComplete: 'Complete policy',
+		signExtend: 'Inherit and add',
+		signInactive: 'Switched off',
+		signNodeOnly: 'This content only',
 		treeCulture: '%0%',
 		treeOrphanedFolder: 'Not in use',
 		deleteConfirmHeadline: 'Delete node policy',

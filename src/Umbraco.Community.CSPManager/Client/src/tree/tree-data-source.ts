@@ -3,13 +3,15 @@ import type { UmbTreeItemModel, UmbTreeRootItemsRequestArgs, UmbTreeChildrenOfRe
 import type { UmbControllerHost } from '@umbraco-cms/backoffice/controller-api';
 import { UmbLocalizationController } from '@umbraco-cms/backoffice/localization-api';
 import { UmbCspDefinitionRepository } from '@/repository/csp-definition.repository.js';
-import { CspPolicyInheritance, type CspApiNodePolicy } from '@/api';
+import { CspPolicyInheritance, CspPolicyScope, type CspApiNodePolicy } from '@/api';
 import { nodePolicyLabel } from '@/node-policy-label';
 import { buildNodePolicyTree, entryAncestors, type CspNodePolicyTree, type CspTreeContentEntry } from './node-policy-tree.js';
 import { rememberLoadedParent, treeGeneration } from './reload-node-policies.js';
 
 export interface CspTreeItemModel extends UmbTreeItemModel {
 	icon: string;
+	/** Faded in the tree: content without a policy of its own, or a policy that is switched off. */
+	muted?: boolean;
 }
 
 type Parent = { unique: string | null; entityType: string };
@@ -44,6 +46,10 @@ const page = (items: CspTreeItemModel[]) => ({
  * A content node with a policy for all cultures is that policy's item; its culture policies come
  * first among its children, then the content below it. A node with only culture policies is a
  * greyed content item holding them.
+ *
+ * Content items have their document type's icon, as in the Content tree. What kind of policy an
+ * item is (complete or inherit and add, switched off, this content only) is a flag, shown as a sign
+ * on the icon. Items without effect are faded (`muted`).
  */
 export class CspTreeDataSource {
 	#repository: UmbCspDefinitionRepository;
@@ -199,29 +205,34 @@ export class CspTreeDataSource {
 	#entryItem(entry: CspTreeContentEntry, parent: Parent): CspTreeItemModel {
 		const hasChildren = entry.culturePolicies.length > 0 || entry.children.length > 0;
 
+		// The content's own icon, as in the Content tree (its colour too).
+		const icon = entry.icon || CspConstants.icons.contentNode;
+
 		if (entry.policy) {
 			return {
 				unique: entry.policy.id,
 				entityType: CspConstants.workspace.entityType,
 				// The name is rendered by the tree item as text; never as HTML.
-				name: this.#withState(entry.name || nodePolicyLabel(this.#localize, entry.policy), entry.policy),
+				name: entry.name || nodePolicyLabel(this.#localize, entry.policy),
 				hasChildren,
-				icon: this.#policyIcon(entry.policy),
+				icon,
 				isFolder: false,
 				parent,
+				flags: this.#policyFlags(entry.policy),
+				muted: !entry.policy.enabled,
 			};
 		}
 
-		// No policy for all cultures here: the content node in grey, as it is only on the way to one.
-		const icon = (entry.icon || CspConstants.icons.contentNode).split(' ')[0];
+		// No policy for all cultures here: faded, as it is only on the way to one.
 		return {
 			unique: entry.contentKey,
 			entityType: CspConstants.entityTypes.cspContentNode,
 			name: entry.name,
 			hasChildren,
-			icon: `${icon} ${CspConstants.icons.contentNodeColor}`,
+			icon,
 			isFolder: false,
 			parent,
+			muted: true,
 		};
 	}
 
@@ -229,11 +240,13 @@ export class CspTreeDataSource {
 		return {
 			unique: policy.id,
 			entityType: CspConstants.workspace.entityType,
-			name: this.#withState(this.#localize.term('cspManagerNodePolicy_treeCulture', policy.culture ?? ''), policy),
+			name: this.#localize.term('cspManagerNodePolicy_treeCulture', policy.culture ?? ''),
 			hasChildren: false,
-			icon: this.#policyIcon(policy),
+			icon: CspConstants.icons.culturePolicy,
 			isFolder: false,
 			parent: this.#entryIdentity(entry),
+			flags: this.#policyFlags(policy),
+			muted: !policy.enabled,
 		};
 	}
 
@@ -263,12 +276,14 @@ export class CspTreeDataSource {
 		};
 	}
 
-	// An inactive policy is kept, but its content gets the policy it inherits (or no header).
-	#withState(label: string, policy: CspApiNodePolicy): string {
-		return policy.enabled ? label : this.#localize.term('cspManagerNodePolicy_treeInactive', label);
-	}
-
-	#policyIcon(policy: CspApiNodePolicy): string {
-		return policy.inheritance === CspPolicyInheritance.EXTEND ? CspConstants.icons.extendingNodePolicy : CspConstants.icons.nodePolicy;
+	// What kind of policy it is, as signs on its icon. A switched-off policy is kept, but its content
+	// gets the policy it inherits (or no header).
+	#policyFlags(policy: CspApiNodePolicy): Array<{ alias: string }> {
+		const flags: Array<{ alias: string }> = [
+			{ alias: policy.inheritance === CspPolicyInheritance.EXTEND ? CspConstants.flags.extend : CspConstants.flags.complete },
+		];
+		if (!policy.enabled) flags.push({ alias: CspConstants.flags.inactive });
+		if (policy.appliesTo === CspPolicyScope.NODE_ONLY) flags.push({ alias: CspConstants.flags.nodeOnly });
+		return flags;
 	}
 }
