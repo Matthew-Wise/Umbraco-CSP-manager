@@ -16,6 +16,18 @@ test.describe("CSP Manager Section & Dashboard", () => {
 		await expect(umbracoUi.page.locator('uui-box[headline="CSP Manager"]')).toBeVisible();
 	});
 
+	// The key explains every icon, sign and fading the tree under Frontend uses.
+	test("The dashboard has a key to the tree", async ({ umbracoUi }) => {
+		const csp = new CspTestHelpers(umbracoUi);
+		const key = csp.dashboard().locator('[data-mark="csp-tree-key"]');
+
+		await expect(key).toContainText("Reading the tree");
+		for (const mark of ["content", "culture", "faded", "not-in-use", "complete", "extend", "node-only", "inactive"]) {
+			await expect(key.locator(`[data-mark="csp-tree-key-${mark}"] umb-icon`)).toBeVisible();
+		}
+		await expect(key).toContainText("Inherit and add: adds sources to the policy the content inherits.");
+	});
+
 	// The dashboard links are the only way into a workspace that isn't the tree, so check they still
 	// land on the right policy when the workspace routes change.
 	for (const { button, policy } of [

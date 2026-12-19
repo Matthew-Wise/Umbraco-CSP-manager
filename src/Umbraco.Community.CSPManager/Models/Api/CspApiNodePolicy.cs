@@ -1,7 +1,8 @@
 namespace Umbraco.Community.CSPManager.Models.Api;
 
 /// <summary>
-/// Summary of a node policy, as listed under the Frontend policy in the backoffice tree.
+/// Summary of a node policy, as listed under the Frontend policy in the backoffice tree, where it
+/// sits at the place of its content node in the content tree.
 /// </summary>
 public sealed class CspApiNodePolicy
 {
@@ -48,4 +49,23 @@ public sealed class CspApiNodePolicy
 	/// or the language is added again, and can be deleted.
 	/// </summary>
 	public bool IsOrphaned { get; set; }
+
+	/// <summary>
+	/// Gets or sets the content node's sort order among its siblings in the content tree, or
+	/// <c>null</c> when the node no longer exists or is in the recycle bin.
+	/// </summary>
+	public int? ContentSortOrder { get; set; }
+
+	/// <summary>
+	/// Gets or sets the icon of the content node's document type, or <c>null</c> when it has none or
+	/// the node no longer exists.
+	/// </summary>
+	public string? ContentIcon { get; set; }
+
+	/// <summary>
+	/// Gets or sets the content nodes above the policy's node, from the top of the content tree down
+	/// to its parent. Empty for a node at the top of the content tree, and for an orphaned policy
+	/// whose node was deleted or is in the recycle bin.
+	/// </summary>
+	public List<CspApiContentAncestor> Ancestors { get; set; } = [];
 }

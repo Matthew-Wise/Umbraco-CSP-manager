@@ -38,6 +38,19 @@ export const manifests: Array<UmbExtensionManifest> = [
 	{
 		type: 'entityAction',
 		kind: 'default',
+		alias: CspConstants.nodePolicy.addForContentEntityActionAlias,
+		name: 'Add Node Policy For Content Entity Action',
+		api: () => import('./add-node-policy-for-content.action.js'),
+		// A greyed content node in the tree: it has no policy for all cultures yet.
+		forEntityTypes: [CspConstants.entityTypes.cspContentNode],
+		meta: {
+			icon: 'icon-add',
+			label: '#cspManagerNodePolicy_addAction',
+		},
+	},
+	{
+		type: 'entityAction',
+		kind: 'default',
 		alias: CspConstants.nodePolicy.deleteEntityActionAlias,
 		name: 'Delete Node Policy Entity Action',
 		api: () => import('./delete-node-policy.action.js'),

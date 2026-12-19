@@ -21,12 +21,34 @@ A node policy has three choices:
 ## Create a node policy
 
 1. Open the **CSP Manager** section in the backoffice.
-2. In the tree, hover over the **Frontend** node and click **Add Node Policy** (also in its `...` menu). You can also click **Add Node Policy** on the CSP Manager dashboard.
+2. In the tree, hover over the **Frontend** node and click **Add Node Policy** (also in its `...` menu). You can also click **Add Node Policy** on the CSP Manager dashboard, or on a greyed content node in the tree, which starts with that content chosen.
 3. Choose the content. Pick any node from the content tree, or click one of the sites listed below the picker (the nodes that have a hostname in **Culture and Hostnames**).
 4. Choose the culture and the policy type, then click **Continue**.
 5. Edit the sources, then click **Save**.
 
-Nothing is stored until you save. The saved policy appears below the Frontend node in the tree, named after its content and, for a single culture, that culture: `Products (en-GB)`. Inherit-and-add policies have a plus icon.
+Nothing is stored until you save. The saved policy appears below the Frontend node in the tree.
+
+## The policy tree
+
+Below **Frontend**, the tree follows the Content tree: each policy sits where its content sits, so a policy is always below the policies it can inherit from. Only the branches that hold a policy are shown.
+
+- Content has its document type's icon, as in the Content tree. A policy for all cultures is named after its content.
+- A policy for one culture has a globe icon, is named after that culture (`en-GB`) and is the first item below its content.
+- Signs on the icon say what kind of policy it is: a shield for a complete policy, a plus for inherit and add, a target for **This content only** and a pause for a policy that is switched off. Hover over them to read them.
+- Content without a policy of its own, shown only on the way to one (or holding only culture policies), is faded, as is a policy that is switched off. Clicking faded content opens nothing; its **Add Node Policy** action starts a policy for it.
+- Policies that apply to nothing are in a **Not in use** folder at the end (see [below](#hostnames-deleted-content-and-removed-languages)).
+
+The CSP Manager dashboard has the same key under **Reading the tree**.
+
+For example, with a site policy, a Danish policy for the site and an inherit-and-add policy on one article:
+
+```
+Frontend
+└─ Nordlys Coffee Roasters
+   ├─ da-DK
+   └─ Journal
+      └─ How to Brew with a V60
+```
 
 A new policy is always switched on. A node can have one policy for all cultures and one for each language.
 
@@ -92,14 +114,14 @@ For an inherit-and-add policy, **Evaluate** checks this effective policy too, be
 
 ## Disable or re-enable a policy
 
-Toggle the status switch under **Settings** to switch a node policy off without deleting it. It displays as `(inactive)` in the tree.
+Toggle the status switch under **Settings** to switch a node policy off without deleting it. It is faded in the tree, with a pause sign.
 
 - **Complete policy:** the content gets the policy it inherits (the nearest policy further up the tree, or the Frontend policy), or no header, depending on [`DisabledNodePolicyBehavior`](configuration#disablednodepolicybehavior).
 - **Inherit and add:** its extra sources are no longer added. The content keeps the policy it inherits.
 
 ## Delete a policy
 
-In the tree, open the menu (**...**) of the policy under **Frontend**, choose **Delete...**, and confirm. Its content gets the policy it inherits immediately. The global Frontend and Backoffice policies cannot be deleted.
+In the tree, open the menu (**...**) of the policy, choose **Delete...**, and confirm. Its content gets the policy it inherits immediately. The global Frontend and Backoffice policies cannot be deleted.
 
 ## Hostnames, deleted content and removed languages
 
@@ -107,7 +129,7 @@ A policy belongs to the content node, not to a hostname. Renaming a hostname (fo
 
 A policy stops applying when its node is deleted or moved to the recycle bin, or when its culture is no longer a language of the site:
 
-- The policy is kept, and appears in the tree as **Node name (not in use)**, or **Deleted content (...)** when the node itself is gone.
+- The policy is kept, and appears in the **Not in use** folder at the end of the tree under **Frontend**, named after its content and culture, or **Deleted content (...)** when the node itself is gone.
 - Restoring the node from the recycle bin, or adding the language again, brings the policy back into use automatically.
 - If the content is gone for good, [delete the policy](#delete-a-policy).
 

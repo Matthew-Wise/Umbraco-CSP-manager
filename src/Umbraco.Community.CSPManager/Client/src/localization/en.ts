@@ -71,8 +71,12 @@ export default {
 		summaryFallback:
 			'This policy is switched off. Requests for %0% get the inherited policy: the nearest policy further up the content tree, or the Frontend policy.',
 		summaryNoHeader: 'This policy is switched off, so requests for %0% get no CSP header.',
-		treeInactive: '%0% (inactive)',
-		treeOrphaned: '%0% (not in use)',
+		signComplete: 'Complete policy',
+		signExtend: 'Inherit and add',
+		signInactive: 'Switched off',
+		signNodeOnly: 'This content only',
+		treeCulture: '%0%',
+		treeOrphanedFolder: 'Not in use',
 		deleteConfirmHeadline: 'Delete node policy',
 		deleteConfirmContent:
 			'Delete the CSP policy for %0%? Requests for it will get the policy it inherits: the nearest policy further up the content tree, or the Frontend policy. This cannot be undone.',
@@ -80,6 +84,20 @@ export default {
 		deletedMessage: 'The CSP policy for %0% has been deleted.',
 		deleteFailedHeadline: 'Delete failed',
 		deleteFailedMessage: 'An error occurred while deleting the CSP policy.',
+	},
+	cspManagerTreeKey: {
+		headline: 'Reading the tree',
+		intro:
+			'Below Frontend, the tree follows the Content tree: each node policy sits where its content sits, below the policies it can inherit from. Only the branches that hold a policy are shown.',
+		content: 'Content with a policy for all cultures, with its own icon from the Content tree.',
+		culture: 'A policy for one culture, named after that culture. It comes first below its content.',
+		faded: 'Faded: content without a policy of its own, shown on the way to one. Its Add Node Policy action starts one. A switched-off policy is faded too.',
+		notInUse: 'Not in use: policies whose content was deleted or is in the recycle bin, or whose language was removed. They apply to nothing.',
+		signsHeadline: 'Signs on the icon',
+		complete: 'replaces the policy the content inherits.',
+		extend: 'adds sources to the policy the content inherits.',
+		nodeOnly: 'applies to this content only, not the pages below it.',
+		inactive: 'the content gets the policy it inherits, or no header.',
 	},
 	cspManagerEffective: {
 		viewLabel: 'Effective',

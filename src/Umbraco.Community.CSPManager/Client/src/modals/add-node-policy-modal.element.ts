@@ -59,6 +59,7 @@ export class UmbCspAddNodePolicyModalElement extends UmbModalBaseElement<
 
 	override connectedCallback() {
 		super.connectedCallback();
+		this._contentKey ??= this.data?.contentKey;
 		this.#load();
 	}
 

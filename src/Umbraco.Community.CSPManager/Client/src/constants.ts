@@ -12,11 +12,30 @@ export const CspConstants = {
 		alias: `${packageAlias}.Tree`,
 		repositoryAlias: `${packageAlias}.Tree.Repository`,
 		itemAlias: `${packageAlias}.TreeItem`,
+		contentNodeItemAlias: `${packageAlias}.TreeItem.ContentNode`,
 		menuItemAlias: `${packageAlias}.MenuItem.Tree`,
 	},
 	entityTypes: {
 		cspPolicy: 'csp-policy',
 		cspPolicyRoot: 'csp-policy-root',
+		/** A content node in the tree without a policy for all cultures, on the way to a node policy. */
+		cspContentNode: 'csp-content-node',
+		/** The folder under Frontend that holds the policies that apply to nothing. */
+		cspOrphanedPolicies: 'csp-orphaned-policies',
+	},
+	/** Flags on node policy tree items, shown as signs on their icon (`entity-signs/manifest.ts`). */
+	flags: {
+		complete: `${packageAlias}.NodePolicy.Complete`,
+		extend: `${packageAlias}.NodePolicy.InheritAndAdd`,
+		inactive: `${packageAlias}.NodePolicy.Inactive`,
+		nodeOnly: `${packageAlias}.NodePolicy.NodeOnly`,
+	},
+	/** The icons of those signs, shared by the signs and the dashboard's key to the tree. */
+	signs: {
+		complete: 'icon-shield',
+		extend: 'icon-add',
+		inactive: 'icon-pause',
+		nodeOnly: 'icon-target',
 	},
 	workspace: {
 		alias: `${packageAlias}.Workspace`,
@@ -35,12 +54,18 @@ export const CspConstants = {
 		settings: 'icon-settings',
 		evaluate: 'icon-locate',
 		effective: 'icon-eye',
-		nodePolicy: 'icon-document',
-		extendingNodePolicy: 'icon-add',
 		orphanedNodePolicy: 'icon-alert',
+		orphanedPoliciesFolder: 'icon-folder',
+		/** A content node's icon when its document type has none, as in the Content tree. */
+		contentNode: 'icon-document',
+		/** A policy for one culture: the icon of Umbraco's languages. */
+		culturePolicy: 'icon-globe',
 	},
 	nodePolicy: {
 		addEntityActionAlias: `${packageAlias}.EntityAction.AddNodePolicy`,
+		addForContentEntityActionAlias: `${packageAlias}.EntityAction.AddNodePolicyForContent`,
+		/** The unique of the orphaned policies folder: there is one. */
+		orphanedPoliciesUnique: 'orphaned-policies',
 		addModalAlias: `${packageAlias}.Modal.AddNodePolicy`,
 		deleteEntityActionAlias: `${packageAlias}.EntityAction.DeleteNodePolicy`,
 		conditionAlias: `${packageAlias}.Condition.NodePolicy`,

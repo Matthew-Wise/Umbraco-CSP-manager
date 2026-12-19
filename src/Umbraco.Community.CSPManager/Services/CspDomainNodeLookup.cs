@@ -98,6 +98,48 @@ internal sealed class CspDomainNodeLookup
 				.ToDictionary(e => e.Key, e => new ContentNode(e.Name, IsUsable(e)));
 	}
 
+	/// <summary>
+	/// Gets the position in the content tree of content nodes, keyed by content key: the node's own
+	/// sort order and icon, and its ancestors from the top of the content tree down to its parent.
+	/// A node that doesn't exist or is in the recycle bin is left out: its policy applies to nothing,
+	/// so it has no place in the tree.
+	/// </summary>
+	/// <remarks>Two queries, whatever the number of nodes: one for the nodes, one for all their ancestors.</remarks>
+	public IReadOnlyDictionary<Guid, ContentTreePosition> GetTreePositions(IEnumerable<Guid> contentKeys)
+	{
+		var keys = contentKeys.Distinct().ToArray();
+		if (keys.Length == 0)
+		{
+			return new Dictionary<Guid, ContentTreePosition>();
+		}
+
+		var nodes = _entityService.GetAll(UmbracoObjectTypes.Document, keys).Where(IsUsable).ToList();
+		var ancestorIds = nodes.ToDictionary(n => n.Key, AncestorIds);
+		var allAncestorIds = ancestorIds.Values.SelectMany(ids => ids).Distinct().ToArray();
+		var ancestors = allAncestorIds.Length == 0
+			? new Dictionary<int, IEntitySlim>()
+			: _entityService.GetAll(UmbracoObjectTypes.Document, allAncestorIds).ToDictionary(e => e.Id);
+
+		return nodes.ToDictionary(
+			n => n.Key,
+			n => new ContentTreePosition(
+				n.SortOrder,
+				Icon(n),
+				[.. ancestorIds[n.Key]
+					.Select(id => ancestors.GetValueOrDefault(id))
+					.OfType<IEntitySlim>()
+					.Select(a => new ContentTreeNode(a.Key, a.Name ?? string.Empty, a.SortOrder, Icon(a)))]));
+	}
+
+	// The ids in a node's path ("-1,1053,1060,1072"), top first, without the content root and the node itself.
+	private static int[] AncestorIds(IEntitySlim node)
+		=> [.. node.Path
+			.Split(',', StringSplitOptions.RemoveEmptyEntries)
+			.Select(part => int.TryParse(part, out var id) ? id : -1)
+			.Where(id => id > 0 && id != node.Id)];
+
+	private static string? Icon(IEntitySlim node) => (node as IContentEntitySlim)?.ContentTypeIcon;
+
 	// Umbraco keeps a node's domains while it is in the recycle bin, but never routes a request to it.
 	private static bool IsUsable(IEntitySlim node) => !node.Trashed;
 
@@ -117,4 +159,10 @@ internal sealed class CspDomainNodeLookup
 
 	/// <summary>A content node a policy belongs to. A node that isn't usable is never served, so its policy applies to nothing.</summary>
 	internal sealed record ContentNode(string? Name, bool IsUsable);
+
+	/// <summary>Where a content node sits in the content tree: its sort order, its icon and its ancestors, top first.</summary>
+	internal sealed record ContentTreePosition(int SortOrder, string? Icon, IReadOnlyList<ContentTreeNode> Ancestors);
+
+	/// <summary>A content node on the way to a node with a policy.</summary>
+	internal sealed record ContentTreeNode(Guid Key, string Name, int SortOrder, string? Icon);
 }

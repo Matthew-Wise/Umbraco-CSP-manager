@@ -4,6 +4,7 @@ export { client, type CreateClientConfig } from './client.gen';
 export { Definitions, Directives, Nodes, type Options } from './sdk.gen';
 export {
 	type ClientOptions,
+	type CspApiContentAncestor,
 	type CspApiDefinition,
 	type CspApiDefinitionSource,
 	type CspApiDomainName,
