@@ -30,6 +30,13 @@ export const CspConstants = {
 		inactive: `${packageAlias}.NodePolicy.Inactive`,
 		nodeOnly: `${packageAlias}.NodePolicy.NodeOnly`,
 	},
+	/** The icons of those signs, shared by the signs and the dashboard's key to the tree. */
+	signs: {
+		complete: 'icon-shield',
+		extend: 'icon-add',
+		inactive: 'icon-pause',
+		nodeOnly: 'icon-target',
+	},
 	workspace: {
 		alias: `${packageAlias}.Workspace`,
 		entityType: 'csp-policy',

@@ -1,4 +1,4 @@
-import { LitElement, css, html, customElement } from "@umbraco-cms/backoffice/external/lit";
+import { LitElement, css, html, customElement, repeat } from "@umbraco-cms/backoffice/external/lit";
 import { UmbElementMixin } from "@umbraco-cms/backoffice/element-api";
 import { CspConstants } from "@/constants";
 import { cspEditPolicyPath } from "@/paths";
@@ -60,6 +60,8 @@ export class UmbCspSectionDashboardElement extends UmbElementMixin(LitElement) {
             </uui-card>
           </div>
 
+          ${this.#renderTreeKey()}
+
           <div class="help-section">
             <h3>About Content Security Policy</h3>
             <p>Content Security Policy (CSP) is a security standard which helps prevent cross-site scripting (XSS), clickjacking and other code injection attacks. It works by restricting the sources from which content can be loaded.</p>
@@ -71,6 +73,43 @@ export class UmbCspSectionDashboardElement extends UmbElementMixin(LitElement) {
           </div>
         </div>
       </uui-box>
+    `;
+  }
+
+  // The key to the tree under Frontend: the same icons and signs as the tree (`tree/tree-data-source.ts`,
+  // `entity-signs/manifest.ts`), each with what it means.
+  #renderTreeKey() {
+    const items = [
+      { mark: "content", icon: CspConstants.icons.contentNode, text: "cspManagerTreeKey_content" },
+      { mark: "culture", icon: CspConstants.icons.culturePolicy, text: "cspManagerTreeKey_culture" },
+      { mark: "faded", icon: CspConstants.icons.contentNode, text: "cspManagerTreeKey_faded", faded: true },
+      { mark: "not-in-use", icon: CspConstants.icons.orphanedPoliciesFolder, text: "cspManagerTreeKey_notInUse" },
+    ];
+    const signs = [
+      { mark: "complete", icon: CspConstants.signs.complete, label: "cspManagerNodePolicy_signComplete", text: "cspManagerTreeKey_complete" },
+      { mark: "extend", icon: CspConstants.signs.extend, label: "cspManagerNodePolicy_signExtend", text: "cspManagerTreeKey_extend" },
+      { mark: "node-only", icon: CspConstants.signs.nodeOnly, label: "cspManagerNodePolicy_signNodeOnly", text: "cspManagerTreeKey_nodeOnly" },
+      { mark: "inactive", icon: CspConstants.signs.inactive, label: "cspManagerNodePolicy_signInactive", text: "cspManagerTreeKey_inactive" },
+    ];
+
+    return html`
+      <div class="tree-key" data-mark="csp-tree-key">
+        <h3>${this.localize.term("cspManagerTreeKey_headline")}</h3>
+        <p>${this.localize.term("cspManagerTreeKey_intro")}</p>
+        <dl>
+          ${repeat(items, (item) => item.mark, (item) => html`
+            <dt data-mark="csp-tree-key-${item.mark}"><umb-icon class=${item.faded ? "faded" : ""} name=${item.icon}></umb-icon></dt>
+            <dd>${this.localize.term(item.text)}</dd>
+          `)}
+        </dl>
+        <h4>${this.localize.term("cspManagerTreeKey_signsHeadline")}</h4>
+        <dl>
+          ${repeat(signs, (sign) => sign.mark, (sign) => html`
+            <dt data-mark="csp-tree-key-${sign.mark}"><umb-icon class="sign" name=${sign.icon}></umb-icon></dt>
+            <dd><strong>${this.localize.term(sign.label)}</strong>: ${this.localize.term(sign.text)}</dd>
+          `)}
+        </dl>
+      </div>
     `;
   }
 
@@ -136,6 +175,65 @@ export class UmbCspSectionDashboardElement extends UmbElementMixin(LitElement) {
         margin: 0 0 var(--uui-size-space-4) 0;
         color: var(--uui-color-text-alt);
         line-height: 1.4;
+      }
+
+      .tree-key {
+        margin-bottom: var(--uui-size-space-6);
+      }
+
+      .tree-key h3 {
+        margin: 0 0 var(--uui-size-space-3) 0;
+        color: var(--uui-color-text);
+        font-size: 1.1rem;
+        font-weight: 500;
+      }
+
+      .tree-key h4 {
+        margin: var(--uui-size-space-4) 0 var(--uui-size-space-2) 0;
+        color: var(--uui-color-text);
+        font-size: 1rem;
+        font-weight: 500;
+      }
+
+      .tree-key p {
+        margin: 0 0 var(--uui-size-space-3) 0;
+        color: var(--uui-color-text-alt);
+        line-height: 1.4;
+      }
+
+      .tree-key dl {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: var(--uui-size-space-2) var(--uui-size-space-4);
+        align-items: center;
+        margin: 0;
+      }
+
+      .tree-key dt {
+        display: flex;
+        justify-content: center;
+        font-size: 1.1rem;
+      }
+
+      .tree-key dd {
+        margin: 0;
+        color: var(--uui-color-text-alt);
+        line-height: 1.4;
+      }
+
+      .tree-key dd strong {
+        color: var(--uui-color-text);
+        font-weight: 500;
+      }
+
+      /* As the tree fades it (csp-tree-item.element.ts). */
+      .tree-key umb-icon.faded {
+        opacity: 0.6;
+      }
+
+      /* Signs are small in the tree; here they stand alone, a little smaller than an item icon. */
+      .tree-key umb-icon.sign {
+        font-size: 0.85em;
       }
 
       .help-section {

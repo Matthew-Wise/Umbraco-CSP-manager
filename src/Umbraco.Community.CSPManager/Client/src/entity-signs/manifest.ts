@@ -15,7 +15,7 @@ export const manifests: Array<UmbExtensionManifest> = [
 		forEntityFlags: [CspConstants.flags.inactive],
 		weight: 1000,
 		meta: {
-			iconName: 'icon-pause',
+			iconName: CspConstants.signs.inactive,
 			label: '#cspManagerNodePolicy_signInactive',
 		},
 	},
@@ -28,7 +28,7 @@ export const manifests: Array<UmbExtensionManifest> = [
 		forEntityFlags: [CspConstants.flags.complete],
 		weight: 500,
 		meta: {
-			iconName: 'icon-shield',
+			iconName: CspConstants.signs.complete,
 			label: '#cspManagerNodePolicy_signComplete',
 		},
 	},
@@ -41,7 +41,7 @@ export const manifests: Array<UmbExtensionManifest> = [
 		forEntityFlags: [CspConstants.flags.extend],
 		weight: 500,
 		meta: {
-			iconName: 'icon-add',
+			iconName: CspConstants.signs.extend,
 			label: '#cspManagerNodePolicy_signExtend',
 		},
 	},
@@ -54,7 +54,7 @@ export const manifests: Array<UmbExtensionManifest> = [
 		forEntityFlags: [CspConstants.flags.nodeOnly],
 		weight: 100,
 		meta: {
-			iconName: 'icon-target',
+			iconName: CspConstants.signs.nodeOnly,
 			label: '#cspManagerNodePolicy_signNodeOnly',
 		},
 	},

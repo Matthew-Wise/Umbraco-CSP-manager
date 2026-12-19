@@ -38,6 +38,8 @@ Below **Frontend**, the tree follows the Content tree: each policy sits where it
 - Content without a policy of its own, shown only on the way to one (or holding only culture policies), is faded, as is a policy that is switched off. Clicking faded content opens nothing; its **Add Node Policy** action starts a policy for it.
 - Policies that apply to nothing are in a **Not in use** folder at the end (see [below](#hostnames-deleted-content-and-removed-languages)).
 
+The CSP Manager dashboard has the same key under **Reading the tree**.
+
 For example, with a site policy, a Danish policy for the site and an inherit-and-add policy on one article:
 
 ```
