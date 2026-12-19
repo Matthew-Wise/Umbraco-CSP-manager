@@ -2,8 +2,10 @@ import { UmbModalToken } from '@umbraco-cms/backoffice/modal';
 import type { CspPolicyInheritance } from '@/api';
 import { CspConstants } from '@/constants';
 
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
-export interface AddNodePolicyModalData {}
+export interface AddNodePolicyModalData {
+	/** The content node to start with, when the flow starts from that node in the tree. */
+	contentKey?: string;
+}
 
 export interface AddNodePolicyModalValue {
 	/** The content node the new node policy belongs to. */

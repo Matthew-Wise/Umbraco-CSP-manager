@@ -12,11 +12,16 @@ export const CspConstants = {
 		alias: `${packageAlias}.Tree`,
 		repositoryAlias: `${packageAlias}.Tree.Repository`,
 		itemAlias: `${packageAlias}.TreeItem`,
+		contentNodeItemAlias: `${packageAlias}.TreeItem.ContentNode`,
 		menuItemAlias: `${packageAlias}.MenuItem.Tree`,
 	},
 	entityTypes: {
 		cspPolicy: 'csp-policy',
 		cspPolicyRoot: 'csp-policy-root',
+		/** A content node in the tree without a policy for all cultures, on the way to a node policy. */
+		cspContentNode: 'csp-content-node',
+		/** The folder under Frontend that holds the policies that apply to nothing. */
+		cspOrphanedPolicies: 'csp-orphaned-policies',
 	},
 	workspace: {
 		alias: `${packageAlias}.Workspace`,
@@ -38,9 +43,16 @@ export const CspConstants = {
 		nodePolicy: 'icon-document',
 		extendingNodePolicy: 'icon-add',
 		orphanedNodePolicy: 'icon-alert',
+		orphanedPoliciesFolder: 'icon-folder',
+		/** A content node without a policy of its own: its document type icon in grey, or this. */
+		contentNode: 'icon-document',
+		contentNodeColor: 'color-grey',
 	},
 	nodePolicy: {
 		addEntityActionAlias: `${packageAlias}.EntityAction.AddNodePolicy`,
+		addForContentEntityActionAlias: `${packageAlias}.EntityAction.AddNodePolicyForContent`,
+		/** The unique of the orphaned policies folder: there is one. */
+		orphanedPoliciesUnique: 'orphaned-policies',
 		addModalAlias: `${packageAlias}.Modal.AddNodePolicy`,
 		deleteEntityActionAlias: `${packageAlias}.EntityAction.DeleteNodePolicy`,
 		conditionAlias: `${packageAlias}.Condition.NodePolicy`,

@@ -74,6 +74,7 @@ export const TestPages = {
 	/** An article below the Journal. */
 	v60Article: {
 		name: "How to Brew with a V60",
+		contentKey: "b4c3f307-a22b-42d6-9c75-b8b774fd0338",
 		paths: { en: "/journal/how-to-brew-with-a-v60", da: "/da/journal/saadan-brygger-du-med-v60" },
 	},
 	/** A page next to the Journal. */

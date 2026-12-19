@@ -183,6 +183,40 @@ test.describe("Node policies: create, edit, delete", () => {
 
 	// Any page can have a policy, not only the sites, and for one culture. An inherit-and-add
 	// policy holds only the extra sources: the page keeps the policy it inherits.
+	// The tree under Frontend mirrors the Content tree, pruned to the branches that hold a policy.
+	test("Node policies sit where their content sits in the Content tree", async ({ umbracoUi, page }) => {
+		const api = new CspApiHelpers(page.request);
+		const coffeeKey = await contentKeyOf(api, TestNodes.coffee);
+		await api.createNodePolicy(CspDefinitionBuilder.nodePolicy(coffeeKey).enabled().build());
+		await api.createNodePolicy(CspDefinitionBuilder.nodePolicy(coffeeKey, TestCultures.da).enabled().build());
+		await api.createNodePolicy(CspDefinitionBuilder.nodePolicy(TestPages.v60Article.contentKey).extending().enabled().build());
+		await umbracoUi.page.reload();
+		const csp = new CspTestHelpers(umbracoUi);
+
+		await csp.expandTreeItem(CspConstants.policyTypes.frontend.label);
+		await csp.expandTreeItem(TestNodes.coffee);
+		const coffee = csp.treeItemByLabel(TestNodes.coffee);
+		// The culture policy first, then the content below the site. Our Coffee has no policy below it, so it isn't there.
+		await expect(coffee.locator(`uui-menu-item[label="${TestCultures.da}"]`)).toBeVisible();
+		await expect(coffee.locator(`uui-menu-item[label="${TestPages.journal.name}"]`)).toBeVisible();
+		await expect(coffee.locator(`uui-menu-item[label="${TestPages.ourCoffee.name}"]`)).toHaveCount(0);
+		const labels = await coffee.locator("uui-menu-item").evaluateAll((items) => items.map((i) => i.getAttribute("label")));
+		expect(labels.indexOf(TestCultures.da)).toBeLessThan(labels.indexOf(TestPages.journal.name));
+
+		// The Journal has no policy of its own: it is only the way to the article's policy.
+		await csp.expandTreeItem(TestPages.journal.name);
+		await expect(csp.treeItemByLabel(TestPages.journal.name).locator(`uui-menu-item[label="${TestPages.v60Article.name}"]`)).toBeVisible();
+
+		// Clicking it opens nothing; its action adds a policy for it, with the Journal already chosen.
+		await csp.treeItemByLabel(TestPages.journal.name).getByRole("button", { name: TestPages.journal.name, exact: true }).first().click();
+		await expect(umbracoUi.page).not.toHaveURL(/\/workspace\//);
+		await csp.treeItemByLabel(TestPages.journal.name).getByRole("button", { name: TestPages.journal.name, exact: true }).first().hover();
+		await csp.treeItemByLabel(TestPages.journal.name).getByRole("button", { name: EntityActions.addNodePolicy, exact: true }).first().click();
+		await expect(csp.addNodePolicyModal().locator('[data-mark="csp-node-picker"]')).toContainText(TestPages.journal.name);
+		await csp.continueToDraft();
+		await expect(umbracoUi.page).toHaveURL(new RegExp(`/create/${TestPages.journal.contentKey}/`));
+	});
+
 	test("A page picked from the content tree gets an inherit-and-add policy for one culture", async ({ umbracoUi, page }) => {
 		const api = new CspApiHelpers(page.request);
 		await api.saveDefinition(frontendWith("global.example.com"));
@@ -227,8 +261,10 @@ test.describe("Node policies: create, edit, delete", () => {
 
 		await csp.save();
 		await expect(umbracoUi.page).toHaveURL(/\/workspace\/csp-policy\/edit\/[0-9a-f-]{36}/);
-		await csp.expandTreeItem(CspConstants.policyTypes.frontend.label);
-		await expect(csp.treeItemByLabel(`${journal.name} (${TestCultures.da})`)).toBeVisible();
+		// The tree opens down to the new policy: the culture below its page, below the site, both greyed
+		// as they have no policy of their own.
+		const journalItem = csp.treeItemByLabel(TestNodes.coffee).locator(`uui-menu-item[label="${journal.name}"]`);
+		await expect(journalItem.locator(`uui-menu-item[label="${TestCultures.da}"]`)).toBeVisible();
 
 		// The page, in that culture: the inherited policy and the extra source.
 		const onPage = await headerOn(page, journal.paths.da);
@@ -614,8 +650,8 @@ test.describe("Node policies: create, edit, delete", () => {
 		const nodeInfo = umbracoUi.page.locator('[data-mark="csp-node-info"]');
 		await expect(nodeInfo.locator('[data-mark="csp-node-orphaned"]')).toContainText("This policy applies to no requests");
 		await expect(nodeInfo.locator('[data-mark="csp-node-culture"]')).toHaveCount(0);
-		await csp.expandTreeItem(CspConstants.policyTypes.frontend.label);
-		await expect(csp.treeItemByLabel(`${TestNodes.coffee} (not in use)`)).toBeVisible();
+		// It has no place in the content tree, so the tree opens the folder of policies not in use.
+		await expect(csp.treeItemByLabel("Not in use").locator(`uui-menu-item[label="${TestNodes.coffee}"]`)).toBeVisible();
 
 		// No request gets it, so there is no effective policy to show.
 		await csp.workspaceTab(WorkspaceTabs.effective).click();

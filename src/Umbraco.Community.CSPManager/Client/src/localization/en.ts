@@ -72,7 +72,8 @@ export default {
 			'This policy is switched off. Requests for %0% get the inherited policy: the nearest policy further up the content tree, or the Frontend policy.',
 		summaryNoHeader: 'This policy is switched off, so requests for %0% get no CSP header.',
 		treeInactive: '%0% (inactive)',
-		treeOrphaned: '%0% (not in use)',
+		treeCulture: '%0%',
+		treeOrphanedFolder: 'Not in use',
 		deleteConfirmHeadline: 'Delete node policy',
 		deleteConfirmContent:
 			'Delete the CSP policy for %0%? Requests for it will get the policy it inherits: the nearest policy further up the content tree, or the Frontend policy. This cannot be undone.',

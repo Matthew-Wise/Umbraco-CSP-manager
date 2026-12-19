@@ -48,7 +48,7 @@ export class UmbCspSectionDashboardElement extends UmbElementMixin(LitElement) {
             <uui-card>
               <div class="card-content">
                 <h3>Node policies</h3>
-                <p>Give a site or a page its own policy, for all cultures or for one. A node policy belongs to a content node and either replaces the policy that node inherits or adds sources to it, for the node alone or for the pages below it as well. Existing node policies are listed under Frontend in the tree.</p>
+                <p>Give a site or a page its own policy, for all cultures or for one. A node policy belongs to a content node and either replaces the policy that node inherits or adds sources to it, for the node alone or for the pages below it as well. Existing node policies are under Frontend in the tree, where their content sits in the Content tree.</p>
                 <uui-button
                   look="primary"
                   label=${this.localize.term("cspManagerNodePolicy_addAction")}

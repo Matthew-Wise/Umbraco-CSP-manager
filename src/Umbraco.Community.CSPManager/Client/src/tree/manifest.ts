@@ -26,6 +26,15 @@ export const manifests: Array<UmbExtensionManifest> = [
 		name: 'CSP Policy Tree Item',
 		forEntityTypes: [CspConstants.workspace.entityType],
 	},
+	// Content nodes on the way to a node policy, and the orphaned policies folder: no workspace to open.
+	{
+		type: 'treeItem',
+		kind: 'default',
+		alias: CspConstants.tree.contentNodeItemAlias,
+		name: 'CSP Content Node Tree Item',
+		api: () => import('./no-link-tree-item.context.js'),
+		forEntityTypes: [CspConstants.entityTypes.cspContentNode, CspConstants.entityTypes.cspOrphanedPolicies],
+	},
 	// Menu Item that renders the tree in the sidebar
 	{
 		type: 'menuItem',

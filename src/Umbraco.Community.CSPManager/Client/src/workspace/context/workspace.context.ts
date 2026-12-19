@@ -20,6 +20,7 @@ import { UmbApiError, UmbError, type UmbCancelError } from '@umbraco-cms/backoff
 import { UmbLocalizationController } from '@umbraco-cms/backoffice/localization-api';
 import { CspConstants, isGlobalPolicyId, type PolicyType } from '@/constants';
 import { reloadNodePoliciesInTree } from '../../tree/reload-node-policies.js';
+import { CspRevealInTreeController } from '../../tree/reveal-in-tree.js';
 
 export interface WorkspaceState {
 	definition: CspApiDefinition | null;
@@ -68,6 +69,7 @@ export class UmbCspManagerWorkspaceContext
 
 	#cspDefinitionContext: UmbCspDefinitionContext;
 	#cspDirectivesContext: UmbCspDirectivesContext;
+	#revealInTree: CspRevealInTreeController;
 	#actionEventContext?: UmbActionEventContext;
 	#localize = new UmbLocalizationController(this);
 
@@ -165,6 +167,7 @@ export class UmbCspManagerWorkspaceContext
 
 		this.#cspDefinitionContext = new UmbCspDefinitionContext(this);
 		this.#cspDirectivesContext = new UmbCspDirectivesContext(this);
+		this.#revealInTree = new CspRevealInTreeController(this);
 
 		this.provideContext(UMB_CSP_MANAGER_WORKSPACE_CONTEXT, this);
 		this.provideContext(UMB_WORKSPACE_CONTEXT, this);
@@ -209,6 +212,10 @@ export class UmbCspManagerWorkspaceContext
 		this.#inherited = undefined;
 		this.#policyId = unique;
 		this.#state.update({ isNew: false });
+		// A node policy can sit deep below Frontend: open its branch of the tree.
+		if (!isGlobalPolicyId(unique)) {
+			this.#revealInTree.reveal(unique);
+		}
 		// Load both in parallel but await completion to avoid race conditions
 		await Promise.all([this.loadDefinition(version), this.loadDirectives()]);
 	}
