@@ -1,0 +1,21 @@
+@using System.Globalization
+@inherits UmbracoViewPage<BlockGridItem<Map>>
+@{
+    const decimal span = 0.004m;
+    var lat = Model.Content.Latitude;
+    var lon = Model.Content.Longitude;
+    string F(decimal value) => value.ToString("0.######", CultureInfo.InvariantCulture);
+    var bbox = $"{F(lon - span)},{F(lat - span)},{F(lon + span)},{F(lat + span)}";
+    var src = $"https://www.openstreetmap.org/export/embed.html?bbox={bbox}&layer=mapnik&marker={F(lat)},{F(lon)}";
+    var link = $"https://www.openstreetmap.org/?mlat={F(lat)}&mlon={F(lon)}#map=17/{F(lat)}/{F(lon)}";
+    var title = string.IsNullOrWhiteSpace(Model.Content.Title) ? "Map" : $"Map of {Model.Content.Title}";
+}
+@* Needs www.openstreetmap.org on frame-src. *@
+<figure class="block block--map">
+    @if (!string.IsNullOrWhiteSpace(Model.Content.Title))
+    {
+        <figcaption>@Model.Content.Title</figcaption>
+    }
+    <iframe src="@src" title="@title" loading="lazy"></iframe>
+    <a href="@link">View a larger map</a>
+</figure>

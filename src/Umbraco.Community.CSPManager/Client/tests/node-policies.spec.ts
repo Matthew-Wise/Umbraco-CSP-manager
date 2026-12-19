@@ -6,9 +6,10 @@ import {
 	CspTestHelpers,
 	EntityActions,
 	TestCultures,
-	TestDomains,
+	TestHostnames,
 	TestNodes,
 	TestPages,
+	TestPaths,
 	WorkspaceTabs,
 } from "./helpers";
 import { CspConstants } from "../src/constants";
@@ -32,7 +33,7 @@ test.afterEach(async ({ page }) => {
 	await api.resetDefinition("frontend");
 });
 
-// The sites: the content nodes with a hostname (seeded by uSync).
+// The sites: the content nodes with a hostname (seeded by uSync). Pages without one are in TestPages.
 async function contentKeyOf(api: CspApiHelpers, name: string): Promise<string> {
 	const node = (await api.getNodes()).find((n) => n.contentName === name);
 	expect(node, `test site node ${name} with a hostname (seeded by uSync)`).toBeDefined();
@@ -80,7 +81,7 @@ test.describe("Node policies: tree and add action", () => {
 	test("The modal offers the sites with their hostnames, and one policy per content and culture", async ({ umbracoUi, page }) => {
 		const api = new CspApiHelpers(page.request);
 		const existing = await api.createNodePolicy(
-			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.testPages)).build(),
+			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.coffee)).build(),
 		);
 		const csp = new CspTestHelpers(umbracoUi);
 		await umbracoUi.reloadPage();
@@ -89,21 +90,26 @@ test.describe("Node policies: tree and add action", () => {
 		const continueButton = modal.locator('[data-mark="csp-add-node-policy-continue"]');
 		await expect(continueButton).toHaveAttribute("disabled");
 
-		// The multilingual homepage is one entry, listing a hostname per culture.
-		const homepage = modal.locator(`uui-ref-node[name="${TestNodes.homepage}"]`);
-		await expect(homepage).toBeVisible();
-		for (const hostname of [TestDomains.enGb, TestDomains.enUs, TestDomains.hostname]) {
-			await expect(homepage).toHaveAttribute("detail", new RegExp(hostname));
+		// Each site is one entry listing its hostnames: the multilingual coffee site has one per culture.
+		for (const [site, hostnames] of [
+			[TestNodes.coffee, TestHostnames.coffee],
+			[TestNodes.events, TestHostnames.events],
+		] as const) {
+			const entry = modal.locator(`uui-ref-node[name="${site}"]`);
+			await expect(entry).toBeVisible();
+			for (const hostname of hostnames) {
+				await expect(entry).toHaveAttribute("detail", new RegExp(hostname));
+			}
 		}
 
-		// Test Pages already has a policy for all cultures: it can't get a second one, but it can
-		// get one for a single culture.
-		await modal.locator(`uui-ref-node[name="${TestNodes.testPages}"]`).click();
+		// The coffee site already has a policy for all cultures: it can't get a second one, but it
+		// can get one for a single culture.
+		await modal.locator(`uui-ref-node[name="${TestNodes.coffee}"]`).click();
 		const exists = modal.locator('[data-mark="csp-node-policy-exists"]');
 		await expect(exists).toContainText("already has a policy for All cultures");
 		await expect(continueButton).toHaveAttribute("disabled");
 
-		await csp.addNodePolicyCulture().selectOption(TestCultures.enGb);
+		await csp.addNodePolicyCulture().selectOption(TestCultures.da);
 		await expect(exists).toHaveCount(0);
 		await expect(continueButton).not.toHaveAttribute("disabled");
 
@@ -120,17 +126,17 @@ test.describe("Node policies: create, edit, delete", () => {
 		const api = new CspApiHelpers(page.request);
 		const csp = new CspTestHelpers(umbracoUi);
 
-		await csp.createDraftForSite(TestNodes.testPages);
+		await csp.createDraftForSite(TestNodes.events);
 
 		// A draft: the create route and nothing persisted yet.
-		await expect(csp.workspaceEditor()).toHaveAttribute("headline", `${TestNodes.testPages} CSP Management`);
+		await expect(csp.workspaceEditor()).toHaveAttribute("headline", `${TestNodes.events} CSP Management`);
 		// What the policy is for, its hostnames and the link to the content node; no orphan notice.
 		const nodeInfo = umbracoUi.page.locator('[data-mark="csp-node-info"]');
 		await expect(nodeInfo).toHaveAttribute("headline", "Linked content");
 		await expect(nodeInfo.locator('[data-mark="csp-node-culture"]')).toHaveText("All cultures");
 		await expect(nodeInfo.locator('[data-mark="csp-node-inheritance"]')).toHaveText("Complete policy");
 		await expect(nodeInfo.locator('[data-mark="csp-node-applies-to"]')).toHaveText("This content and the pages below it");
-		await expect(nodeInfo.locator('[data-mark="csp-node-hostnames"] li')).toHaveText([TestDomains.testPages]);
+		await expect(nodeInfo.locator('[data-mark="csp-node-hostnames"] li')).toHaveText([...TestHostnames.events]);
 		await expect(nodeInfo.getByRole("link", { name: "Open content item" })).toBeVisible();
 		await expect(nodeInfo.locator('[data-mark="csp-node-orphaned"]')).toHaveCount(0);
 		expect(await api.getNodePolicies()).toHaveLength(0);
@@ -141,11 +147,11 @@ test.describe("Node policies: create, edit, delete", () => {
 		await expect(umbracoUi.page).toHaveURL(/\/workspace\/csp-policy\/edit\/[0-9a-f-]{36}/);
 		const policies = await api.getNodePolicies();
 		expect(policies).toHaveLength(1);
-		expect(policies[0].contentName).toBe(TestNodes.testPages);
+		expect(policies[0].contentName).toBe(TestNodes.events);
 		expect(umbracoUi.page.url()).toContain(policies[0].id);
 		await csp.expandTreeItem(CspConstants.policyTypes.frontend.label);
 		// A copy of the (disabled) Frontend policy, but switched on: creating it means it should apply.
-		await expect(csp.treeItemByLabel(TestNodes.testPages)).toBeVisible();
+		await expect(csp.treeItemByLabel(TestNodes.events)).toBeVisible();
 		expect(policies[0].enabled).toBe(true);
 	});
 
@@ -155,21 +161,21 @@ test.describe("Node policies: create, edit, delete", () => {
 		const api = new CspApiHelpers(page.request);
 		await api.saveDefinition(frontendWith("global.example.com"));
 		await api.createNodePolicy(
-			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.homepage))
+			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.coffee))
 				.enabled()
 				.reportOnly()
 				.withSource("site.example.com", ["default-src"])
 				.build(),
 		);
 		const csp = new CspTestHelpers(umbracoUi);
-		await umbracoUi.reloadPage();
 
-		await csp.createDraftForSite(TestNodes.testPages);
+		// The Journal is below the coffee site.
+		await umbracoUi.page.goto(createUrl(TestPages.journal.contentKey));
 		await expect(csp.workspace().getByLabel("CSP Source")).toHaveValue("site.example.com");
 		await csp.save();
 		await expect(umbracoUi.page).toHaveURL(/\/workspace\/csp-policy\/edit\/[0-9a-f-]{36}/);
 
-		const created = (await api.getNodePolicies()).find((p) => p.contentName === TestNodes.testPages)!;
+		const created = (await api.getNodePolicies()).find((p) => p.contentName === TestPages.journal.name)!;
 		const saved = await api.getDefinitionById(created.id);
 		expect(saved.reportOnly).toBe(true);
 		expect(saved.sources.map((s) => s.source)).toEqual(["site.example.com"]);
@@ -181,21 +187,20 @@ test.describe("Node policies: create, edit, delete", () => {
 		const api = new CspApiHelpers(page.request);
 		await api.saveDefinition(frontendWith("global.example.com"));
 		const csp = new CspTestHelpers(umbracoUi);
-		const withNonce = TestPages.withNonce;
+		const journal = TestPages.journal;
 
 		const modal = await csp.openAddNodePolicyModal();
 		await modal.locator('[data-mark="csp-node-picker"]').getByRole("button", { name: "Choose" }).click();
 		const picker = umbracoUi.page.locator("umb-tree-picker-modal");
-		await picker.getByRole("button", { name: `Expand child items for ${TestNodes.homepage}` }).click();
-		await picker.getByRole("button", { name: `Expand child items for ${TestNodes.testPages}` }).click();
-		await picker.locator(`uui-menu-item[label="${withNonce.name}"]`).click();
+		await picker.getByRole("button", { name: `Expand child items for ${TestNodes.coffee}` }).click();
+		await picker.locator(`uui-menu-item[label="${journal.name}"]`).click();
 		await picker.getByRole("button", { name: "Choose" }).click();
-		await csp.continueToDraft({ culture: TestCultures.enGb, extending: true });
+		await csp.continueToDraft({ culture: TestCultures.da, extending: true });
 
-		await expect(umbracoUi.page).toHaveURL(new RegExp(`/create/${withNonce.contentKey}/${TestCultures.enGb}/Extend`));
-		await expect(csp.workspaceEditor()).toHaveAttribute("headline", `${withNonce.name} (${TestCultures.enGb}) CSP Management`);
+		await expect(umbracoUi.page).toHaveURL(new RegExp(`/create/${journal.contentKey}/${TestCultures.da}/Extend`));
+		await expect(csp.workspaceEditor()).toHaveAttribute("headline", `${journal.name} (${TestCultures.da}) CSP Management`);
 		const nodeInfo = umbracoUi.page.locator('[data-mark="csp-node-info"]');
-		await expect(nodeInfo.locator('[data-mark="csp-node-culture"]')).toHaveText(TestCultures.enGb);
+		await expect(nodeInfo.locator('[data-mark="csp-node-culture"]')).toHaveText(TestCultures.da);
 		await expect(nodeInfo.locator('[data-mark="csp-node-inheritance"]')).toHaveText("Inherit and add");
 		// The page has no hostname of its own.
 		await expect(nodeInfo.locator('[data-mark="csp-node-hostnames"]')).toHaveCount(0);
@@ -223,14 +228,14 @@ test.describe("Node policies: create, edit, delete", () => {
 		await csp.save();
 		await expect(umbracoUi.page).toHaveURL(/\/workspace\/csp-policy\/edit\/[0-9a-f-]{36}/);
 		await csp.expandTreeItem(CspConstants.policyTypes.frontend.label);
-		await expect(csp.treeItemByLabel(`${withNonce.name} (${TestCultures.enGb})`)).toBeVisible();
+		await expect(csp.treeItemByLabel(`${journal.name} (${TestCultures.da})`)).toBeVisible();
 
 		// The page, in that culture: the inherited policy and the extra source.
-		const onPage = await headerOn(page, TestDomains.enGb + withNonce.path);
+		const onPage = await headerOn(page, journal.paths.da);
 		expect(onPage).toContain("global.example.com");
 		expect(onPage).toContain("extra.example.com");
 		// The same page in the other culture, and the page next to it, are untouched.
-		for (const path of [TestDomains.enUs + withNonce.path, TestDomains.enGb + TestPages.withoutNonce.path]) {
+		for (const path of [journal.paths.en, TestPages.ourCoffee.paths.da]) {
 			const header = await headerOn(page, path);
 			expect(header, path).toContain("global.example.com");
 			expect(header, path).not.toContain("extra.example.com");
@@ -241,7 +246,7 @@ test.describe("Node policies: create, edit, delete", () => {
 		const api = new CspApiHelpers(page.request);
 		await api.saveDefinition(frontendWith("global.example.com"));
 		const policy = await api.createNodePolicy(
-			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.testPages))
+			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.events))
 				.enabled()
 				.withSource("'self'", ["default-src"])
 				.build(),
@@ -251,9 +256,9 @@ test.describe("Node policies: create, edit, delete", () => {
 
 		// Open it from the tree (child of Frontend) and add a source through the UI.
 		await csp.expandTreeItem(CspConstants.policyTypes.frontend.label);
-		await csp.treeItemByLabel(TestNodes.testPages).click();
+		await csp.treeItemByLabel(TestNodes.events).click();
 		await expect(umbracoUi.page).toHaveURL(new RegExp(policy.id));
-		await expect(csp.workspaceEditor()).toHaveAttribute("headline", `${TestNodes.testPages} CSP Management`);
+		await expect(csp.workspaceEditor()).toHaveAttribute("headline", `${TestNodes.events} CSP Management`);
 
 		await csp.workspace().getByRole("button", { name: "Add Source", exact: true }).click();
 		const newSource = csp.workspace().getByLabel("CSP Source").last();
@@ -261,9 +266,9 @@ test.describe("Node policies: create, edit, delete", () => {
 		await csp.workspace().locator('uui-checkbox[label="script-src"]').last().click();
 		await csp.saveAndExpectSaved();
 
-		// The nested site gets its own policy; the homepage's hostnames keep the Frontend policy.
-		const onNode = await headerOn(page, TestDomains.testPages);
-		const elsewhere = await headerOn(page, TestDomains.enGb);
+		// The events site gets its own policy; the coffee site keeps the Frontend policy.
+		const onNode = await headerOn(page, TestPaths.events);
+		const elsewhere = await headerOn(page, TestPaths.coffeeEn);
 		expect(onNode).toContain("node-only.example.com");
 		expect(onNode).not.toContain("global.example.com");
 		expect(elsewhere).toContain("global.example.com");
@@ -276,67 +281,67 @@ test.describe("Node policies: create, edit, delete", () => {
 		const api = new CspApiHelpers(page.request);
 		await api.saveDefinition(frontendWith("global.example.com"));
 		await api.createNodePolicy(
-			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.homepage))
+			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.coffee))
 				.enabled()
 				.withSource("site.example.com", ["default-src"])
 				.build(),
 		);
 
-		for (const hostname of [TestDomains.enGb, TestDomains.enUs]) {
-			const header = await headerOn(page, hostname);
-			expect(header, hostname).toContain("site.example.com");
-			expect(header, hostname).not.toContain("global.example.com");
+		// Both hostnames of the site, and a page below it without a policy of its own.
+		for (const path of [TestPaths.coffeeEn, TestPaths.coffeeDa, TestPages.v60Article.paths.da]) {
+			const header = await headerOn(page, path);
+			expect(header, path).toContain("site.example.com");
+			expect(header, path).not.toContain("global.example.com");
 		}
-		// Test Pages is below the homepage and has no policy of its own, so it gets the homepage's
-		// policy, even though it has its own hostname.
-		const testPagesHeader = await headerOn(page, TestDomains.testPages);
-		expect(testPagesHeader).toContain("site.example.com");
-		expect(testPagesHeader).not.toContain("global.example.com");
+		// The other site has no policy, so it keeps the Frontend policy.
+		const eventsHeader = await headerOn(page, TestPaths.events);
+		expect(eventsHeader).toContain("global.example.com");
+		expect(eventsHeader).not.toContain("site.example.com");
 	});
 
 	test("A policy for one culture wins over the all-cultures policy, on that culture only", async ({ page }) => {
 		const api = new CspApiHelpers(page.request);
-		const homepage = await contentKeyOf(api, TestNodes.homepage);
+		const coffee = await contentKeyOf(api, TestNodes.coffee);
 		await api.createNodePolicy(
-			CspDefinitionBuilder.nodePolicy(homepage).enabled().withSource("site.example.com", ["default-src"]).build(),
+			CspDefinitionBuilder.nodePolicy(coffee).enabled().withSource("site.example.com", ["default-src"]).build(),
 		);
 		await api.createNodePolicy(
-			CspDefinitionBuilder.nodePolicy(homepage, TestCultures.enGb)
+			CspDefinitionBuilder.nodePolicy(coffee, TestCultures.da)
 				.enabled()
-				.withSource("gb.example.com", ["default-src"])
+				.withSource("da.example.com", ["default-src"])
 				.build(),
 		);
 
-		const enGb = await headerOn(page, TestDomains.enGb);
-		expect(enGb).toContain("gb.example.com");
-		expect(enGb).not.toContain("site.example.com");
-		const enUs = await headerOn(page, TestDomains.enUs);
-		expect(enUs).toContain("site.example.com");
-		expect(enUs).not.toContain("gb.example.com");
+		const danish = await headerOn(page, TestPaths.coffeeDa);
+		expect(danish).toContain("da.example.com");
+		expect(danish).not.toContain("site.example.com");
+		const english = await headerOn(page, TestPaths.coffeeEn);
+		expect(english).toContain("site.example.com");
+		expect(english).not.toContain("da.example.com");
 	});
 
 	test("A policy for this content only doesn't reach the pages below it", async ({ umbracoUi, page }) => {
 		const api = new CspApiHelpers(page.request);
 		await api.saveDefinition(frontendWith("global.example.com"));
 		const policy = await api.createNodePolicy(
-			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.testPages))
+			CspDefinitionBuilder.nodePolicy(TestPages.journal.contentKey)
 				.enabled()
 				.withSource("section.example.com", ["default-src"])
 				.build(),
 		);
-		const below = TestDomains.enGb + TestPages.withNonce.path;
+		const below = TestPages.v60Article.paths.en;
 		expect(await headerOn(page, below)).toContain("section.example.com");
 
 		const csp = new CspTestHelpers(umbracoUi);
 		await umbracoUi.page.goto(editUrl(policy.id));
 		await csp.workspaceTab(WorkspaceTabs.settings).click();
 		const summary = csp.workspace().locator('[data-mark="csp-status-summary"]');
-		await expect(summary).toHaveText(`This policy applies to ${TestNodes.testPages} and the pages below it.`);
+		await expect(summary).toHaveText(`This policy applies to ${TestPages.journal.name} and the pages below it.`);
 		await csp.workspace().locator('[data-mark="csp-applies-to"] uui-radio[value="NodeOnly"]').click();
-		await expect(summary).toHaveText(`This policy applies to ${TestNodes.testPages}.`);
+		await expect(summary).toHaveText(`This policy applies to ${TestPages.journal.name}.`);
 		await csp.saveAndExpectSaved();
 
-		expect(await headerOn(page, TestDomains.enGb + TestDomains.testPages)).toContain("section.example.com");
+		expect(await headerOn(page, TestPages.journal.paths.en)).toContain("section.example.com");
 		const belowAfter = await headerOn(page, below);
 		expect(belowAfter).toContain("global.example.com");
 		expect(belowAfter).not.toContain("section.example.com");
@@ -346,7 +351,7 @@ test.describe("Node policies: create, edit, delete", () => {
 		const api = new CspApiHelpers(page.request);
 		await api.saveDefinition(frontendWith("global.example.com"));
 		const policy = await api.createNodePolicy(
-			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.homepage))
+			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.coffee))
 				.enabled()
 				.withSource("domain-only.example.com", ["default-src"])
 				.build(),
@@ -354,26 +359,26 @@ test.describe("Node policies: create, edit, delete", () => {
 		const csp = new CspTestHelpers(umbracoUi);
 		await umbracoUi.goToBackOffice();
 		await umbracoUi.page.goto(editUrl(policy.id));
-		await expect(csp.workspaceEditor()).toHaveAttribute("headline", `${TestNodes.homepage} CSP Management`);
+		await expect(csp.workspaceEditor()).toHaveAttribute("headline", `${TestNodes.coffee} CSP Management`);
 
 		// Delete is in the tree menu of the policy, as it is for content, not on the workspace footer.
 		await expect(csp.workspace().locator('[slot="actions"] uui-button')).toHaveText(["Save"]);
 
 		// Cancelling the confirmation keeps the policy.
-		let confirm = await csp.deleteNodePolicyFromTree(TestNodes.homepage);
+		let confirm = await csp.deleteNodePolicyFromTree(TestNodes.coffee);
 		await confirm.getByRole("button", { name: "Cancel" }).click();
 		expect(await api.getNodePolicies()).toHaveLength(1);
 
-		confirm = await csp.deleteNodePolicyFromTree(TestNodes.homepage);
+		confirm = await csp.deleteNodePolicyFromTree(TestNodes.coffee);
 		await confirm.getByRole("button", { name: "Delete", exact: true }).click();
 
 		// The workspace showed the deleted policy, so it moves to the Frontend policy.
 		await expect(umbracoUi.page).toHaveURL(new RegExp(CspConstants.policyTypes.frontend.value));
 		await expect(umbracoUi.page.locator("uui-toast-notification").filter({ hasText: "Policy deleted" })).toBeVisible();
 		expect(await api.getNodePolicies()).toHaveLength(0);
-		await expect(csp.treeItemByLabel(TestNodes.homepage)).toHaveCount(0);
+		await expect(csp.treeItemByLabel(TestNodes.coffee)).toHaveCount(0);
 
-		expect(await headerOn(page, TestDomains.enGb)).toContain("global.example.com");
+		expect(await headerOn(page, TestPaths.coffeeEn)).toContain("global.example.com");
 	});
 
 	// An inherit-and-add policy only holds its extra sources. The ones it inherits are shown below
@@ -382,8 +387,8 @@ test.describe("Node policies: create, edit, delete", () => {
 		const api = new CspApiHelpers(page.request);
 		await api.saveDefinition(frontendWith("global.example.com"));
 		// The same source as the Frontend policy has, and one of its own.
-		const homepagePolicy = await api.createNodePolicy(
-			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.homepage))
+		const coffeePolicy = await api.createNodePolicy(
+			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.coffee))
 				.enabled()
 				.extending()
 				.withSource("global.example.com", ["default-src"])
@@ -395,7 +400,7 @@ test.describe("Node policies: create, edit, delete", () => {
 		const inheritedSources = inherited.locator('[data-mark="csp-inherited-source"]');
 		const from = inherited.locator('[data-mark="csp-inherited-from"]');
 
-		await umbracoUi.page.goto(editUrl(homepagePolicy.id));
+		await umbracoUi.page.goto(editUrl(coffeePolicy.id));
 		await expect(inherited).toHaveAttribute("headline", "Inherited sources");
 		await expect(from).toContainText("The Frontend policy");
 		await expect(from.locator("uui-button")).toHaveAttribute("href", new RegExp(CspConstants.policyTypes.frontend.value));
@@ -412,13 +417,13 @@ test.describe("Node policies: create, edit, delete", () => {
 		await expect(csp.workspace().locator(".source-item:not([data-mark]) h4")).toHaveText(["site.example.com"]);
 		await expect(inheritedSources.locator("h4")).toHaveText(["global.example.com"]);
 
-		// A draft below it, not saved yet: it inherits the homepage's policy on top of the Frontend one.
-		await umbracoUi.page.goto(createUrl(await contentKeyOf(api, TestNodes.testPages), undefined, "Extend"));
-		await expect(csp.workspaceEditor()).toHaveAttribute("headline", `${TestNodes.testPages} CSP Management`);
-		await expect(from).toContainText(`The policy of ${TestNodes.homepage}, added to the policy it inherits`);
+		// A draft below it, not saved yet: it inherits the site's policy on top of the Frontend one.
+		await umbracoUi.page.goto(createUrl(TestPages.journal.contentKey, undefined, "Extend"));
+		await expect(csp.workspaceEditor()).toHaveAttribute("headline", `${TestPages.journal.name} CSP Management`);
+		await expect(from).toContainText(`The policy of ${TestNodes.coffee}, added to the policy it inherits`);
 		await expect(from.locator("uui-button")).toHaveCount(0);
 		await expect(inheritedSources.locator("h4")).toHaveText(["global.example.com", "site.example.com"]);
-		// img-src is new with the homepage's policy, so it starts from what default-src allowed.
+		// img-src is new with the site's policy, so it starts from what default-src allowed.
 		await expect(inheritedSources.locator(".source-summary")).toHaveText(["default-src, img-src", "default-src, img-src"]);
 
 		// A complete policy inherits nothing.
@@ -430,7 +435,7 @@ test.describe("Node policies: create, edit, delete", () => {
 	// The two global policies can't be deleted, so their tree menus don't offer it.
 	test("Frontend and Back Office have no Delete in their tree menu", async ({ umbracoUi, page }) => {
 		const api = new CspApiHelpers(page.request);
-		await api.createNodePolicy(CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.homepage)).enabled().build());
+		await api.createNodePolicy(CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.coffee)).enabled().build());
 		const csp = new CspTestHelpers(umbracoUi);
 		await umbracoUi.reloadPage();
 
@@ -449,7 +454,7 @@ test.describe("Node policies: create, edit, delete", () => {
 		await umbracoUi.page.keyboard.press("Escape");
 
 		await csp.expandTreeItem(CspConstants.policyTypes.frontend.label);
-		const nodePolicyMenu = await menuOf(TestNodes.homepage);
+		const nodePolicyMenu = await menuOf(TestNodes.coffee);
 		await expect(nodePolicyMenu.getByRole("button", { name: EntityActions.delete, exact: true })).toBeVisible();
 		await umbracoUi.page.keyboard.press("Escape");
 
@@ -466,7 +471,7 @@ test.describe("Node policies: create, edit, delete", () => {
 	test("The delete confirmation shows the content name as text, not HTML", async ({ umbracoUi, page }) => {
 		const api = new CspApiHelpers(page.request);
 		const policy = await api.createNodePolicy(
-			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.homepage)).enabled().build(),
+			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.coffee)).enabled().build(),
 		);
 		const markup = '<img src="x" data-mark="csp-injected" onerror="window.__cspXss = true">';
 		await umbracoUi.page.route(`**/umbraco/csp/api/v1/Definitions/${policy.id}`, async (route) => {
@@ -479,7 +484,7 @@ test.describe("Node policies: create, edit, delete", () => {
 		await umbracoUi.page.goto(editUrl(policy.id));
 		await expect(csp.workspaceEditor()).toHaveAttribute("headline", `${markup} CSP Management`);
 
-		const confirm = await csp.deleteNodePolicyFromTree(TestNodes.homepage);
+		const confirm = await csp.deleteNodePolicyFromTree(TestNodes.coffee);
 		await expect(confirm).toContainText(markup);
 		await expect(confirm.locator('[data-mark="csp-injected"]')).toHaveCount(0);
 		expect(await umbracoUi.page.evaluate(() => (window as unknown as { __cspXss?: boolean }).__cspXss)).toBeUndefined();
@@ -491,7 +496,7 @@ test.describe("Node policies: create, edit, delete", () => {
 	// unsaved changes, so Save would be enabled and would create a node policy instead.
 	test("Opening another policy while a draft is loading keeps that policy", async ({ umbracoUi, page }) => {
 		const api = new CspApiHelpers(page.request);
-		const contentKey = await contentKeyOf(api, TestNodes.homepage);
+		const contentKey = await contentKeyOf(api, TestNodes.coffee);
 
 		const draftRequest = "**/umbraco/csp/api/v1/Definitions/draft?*";
 		let releaseDraft!: () => void;
@@ -536,7 +541,7 @@ test.describe("Node policies: create, edit, delete", () => {
 		const unavailable = "A node policy cannot be created here.";
 		await expect(csp.workspace().getByText(unavailable)).toBeVisible();
 		// The same for a culture that isn't one of the site's languages.
-		await umbracoUi.page.goto(createUrl(await contentKeyOf(api, TestNodes.homepage), "nl-NL"));
+		await umbracoUi.page.goto(createUrl(await contentKeyOf(api, TestNodes.coffee), "nl-NL"));
 		await expect(csp.workspace().getByText(unavailable)).toBeVisible();
 		await expect(umbracoUi.page.locator('[data-mark="csp-node-info"]')).toHaveCount(0);
 		// Every view reports the same error, not a generic "no definition" message.
@@ -556,7 +561,7 @@ test.describe("Node policies: create, edit, delete", () => {
 	// reason must not send the editor looking for a problem with the content.
 	test("A draft that fails to load reports the failure, not a problem with the content", async ({ umbracoUi, page }) => {
 		const api = new CspApiHelpers(page.request);
-		const contentKey = await contentKeyOf(api, TestNodes.homepage);
+		const contentKey = await contentKeyOf(api, TestNodes.coffee);
 		await umbracoUi.page.route("**/umbraco/csp/api/v1/Definitions/draft?*", (route) =>
 			route.fulfill({ status: 500, json: { title: "The server is having a bad day", status: 500 } }),
 		);
@@ -574,17 +579,17 @@ test.describe("Node policies: create, edit, delete", () => {
 	// only be one, and Save would be refused.
 	test("A create URL for content that already has that policy shows an error instead of a draft", async ({ umbracoUi, page }) => {
 		const api = new CspApiHelpers(page.request);
-		const contentKey = await contentKeyOf(api, TestNodes.homepage);
-		await api.createNodePolicy(CspDefinitionBuilder.nodePolicy(contentKey, TestCultures.enGb).build());
+		const contentKey = await contentKeyOf(api, TestNodes.coffee);
+		await api.createNodePolicy(CspDefinitionBuilder.nodePolicy(contentKey, TestCultures.da).build());
 		const csp = new CspTestHelpers(umbracoUi);
 
-		await umbracoUi.page.goto(createUrl(contentKey, TestCultures.enGb));
+		await umbracoUi.page.goto(createUrl(contentKey, TestCultures.da));
 		await expect(csp.workspace().getByText("A node policy cannot be created here.")).toBeVisible();
 		await expect(csp.workspace().getByRole("button", { name: "Save", exact: true })).toBeDisabled();
 
 		// Another culture of the same content is free.
-		await umbracoUi.page.goto(createUrl(contentKey, TestCultures.enUs));
-		await expect(csp.workspaceEditor()).toHaveAttribute("headline", `${TestNodes.homepage} (${TestCultures.enUs}) CSP Management`);
+		await umbracoUi.page.goto(createUrl(contentKey, TestCultures.en));
+		await expect(csp.workspaceEditor()).toHaveAttribute("headline", `${TestNodes.coffee} (${TestCultures.en}) CSP Management`);
 	});
 
 	// A policy whose content or language is gone is kept but applies to nothing. The API responses
@@ -592,7 +597,7 @@ test.describe("Node policies: create, edit, delete", () => {
 	test("An orphaned policy is marked as not in use", async ({ umbracoUi, page }) => {
 		const api = new CspApiHelpers(page.request);
 		const policy = await api.createNodePolicy(
-			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.homepage)).enabled().build(),
+			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.coffee)).enabled().build(),
 		);
 		await umbracoUi.page.route(`**/umbraco/csp/api/v1/Definitions/${policy.id}`, async (route) => {
 			const response = await route.fetch();
@@ -610,7 +615,7 @@ test.describe("Node policies: create, edit, delete", () => {
 		await expect(nodeInfo.locator('[data-mark="csp-node-orphaned"]')).toContainText("This policy applies to no requests");
 		await expect(nodeInfo.locator('[data-mark="csp-node-culture"]')).toHaveCount(0);
 		await csp.expandTreeItem(CspConstants.policyTypes.frontend.label);
-		await expect(csp.treeItemByLabel(`${TestNodes.homepage} (not in use)`)).toBeVisible();
+		await expect(csp.treeItemByLabel(`${TestNodes.coffee} (not in use)`)).toBeVisible();
 
 		// No request gets it, so there is no effective policy to show.
 		await csp.workspaceTab(WorkspaceTabs.effective).click();
@@ -621,7 +626,7 @@ test.describe("Node policies: create, edit, delete", () => {
 	// The link is a route of Umbraco's content section, so follow it to see that it still opens the content.
 	test("Open content item opens the content of the policy", async ({ umbracoUi, page }) => {
 		const api = new CspApiHelpers(page.request);
-		const contentKey = await contentKeyOf(api, TestNodes.homepage);
+		const contentKey = await contentKeyOf(api, TestNodes.coffee);
 		const policy = await api.createNodePolicy(CspDefinitionBuilder.nodePolicy(contentKey).build());
 
 		await umbracoUi.page.goto(editUrl(policy.id));
@@ -629,7 +634,7 @@ test.describe("Node policies: create, edit, delete", () => {
 
 		await expect(umbracoUi.page).toHaveURL(new RegExp(`/section/content/workspace/document/edit/${contentKey}`));
 		await expect(umbracoUi.page.locator("umb-document-workspace-editor")).toBeVisible();
-		await expect(umbracoUi.page.locator("umb-document-workspace-editor #name-input input")).toHaveValue(TestNodes.homepage);
+		await expect(umbracoUi.page.locator("umb-document-workspace-editor #name-input input")).toHaveValue(TestNodes.coffee);
 	});
 });
 
@@ -637,15 +642,15 @@ test.describe("Node policies: what a request gets", () => {
 	test("The Effective view shows the header, where it comes from, and follows the culture", async ({ umbracoUi, page }) => {
 		const api = new CspApiHelpers(page.request);
 		await api.saveDefinition(frontendWith("global.example.com"));
-		const homepage = await contentKeyOf(api, TestNodes.homepage);
-		const gbPolicy = await api.createNodePolicy(
-			CspDefinitionBuilder.nodePolicy(homepage, TestCultures.enGb)
+		const coffee = await contentKeyOf(api, TestNodes.coffee);
+		const danishPolicy = await api.createNodePolicy(
+			CspDefinitionBuilder.nodePolicy(coffee, TestCultures.da)
 				.enabled()
-				.withSource("gb.example.com", ["default-src"])
+				.withSource("da.example.com", ["default-src"])
 				.build(),
 		);
 		const extraPolicy = await api.createNodePolicy(
-			CspDefinitionBuilder.nodePolicy(TestPages.withNonce.contentKey)
+			CspDefinitionBuilder.nodePolicy(TestPages.journal.contentKey)
 				.enabled()
 				.extending()
 				.withSource("extra.example.com", ["default-src"])
@@ -656,17 +661,17 @@ test.describe("Node policies: what a request gets", () => {
 		const header = umbracoUi.page.locator('[data-mark="csp-effective-header"]');
 		const culture = umbracoUi.page.locator('[data-mark="csp-effective-culture"] select');
 
-		// The homepage's own policy, for its culture. Nothing to open: it is this policy.
-		await umbracoUi.page.goto(editUrl(gbPolicy.id));
+		// The site's own policy, for its culture. Nothing to open: it is this policy.
+		await umbracoUi.page.goto(editUrl(danishPolicy.id));
 		await csp.workspaceTab(WorkspaceTabs.effective).click();
-		await expect(from).toContainText(`The policy of ${TestNodes.homepage} (${TestCultures.enGb})`);
+		await expect(from).toContainText(`The policy of ${TestNodes.coffee} (${TestCultures.da})`);
 		await expect(from.locator("uui-button")).toHaveCount(0);
 		await expect(header).toContainText("Content-Security-Policy:");
-		await expect(header).toContainText("default-src gb.example.com");
+		await expect(header).toContainText("default-src da.example.com");
 		await expect(umbracoUi.page.locator('[data-mark="csp-effective-directives"] uui-table-row')).toHaveCount(1);
 
-		// In the other culture the homepage has no policy, so it gets the Frontend policy.
-		await culture.selectOption(TestCultures.enUs);
+		// In the other culture the site has no policy, so it gets the Frontend policy.
+		await culture.selectOption(TestCultures.en);
 		await expect(from).toContainText("The Frontend policy");
 		await expect(header).toContainText("default-src global.example.com");
 		await expect(from.locator("uui-button")).toHaveAttribute("href", new RegExp(CspConstants.policyTypes.frontend.value));
@@ -674,11 +679,11 @@ test.describe("Node policies: what a request gets", () => {
 		// An inherit-and-add policy: its sources on top of what the page inherits, per culture.
 		await umbracoUi.page.goto(editUrl(extraPolicy.id));
 		await csp.workspaceTab(WorkspaceTabs.effective).click();
-		await expect(from).toContainText(`The policy of ${TestPages.withNonce.name}, added to the policy it inherits`);
+		await expect(from).toContainText(`The policy of ${TestPages.journal.name}, added to the policy it inherits`);
 		await expect(header).toContainText("global.example.com");
 		await expect(header).toContainText("extra.example.com");
-		await culture.selectOption(TestCultures.enGb);
-		await expect(header).toContainText("gb.example.com");
+		await culture.selectOption(TestCultures.da);
+		await expect(header).toContainText("da.example.com");
 		await expect(header).toContainText("extra.example.com");
 		await expect(header).not.toContainText("global.example.com");
 
@@ -692,7 +697,7 @@ test.describe("Node policies: what a request gets", () => {
 		const api = new CspApiHelpers(page.request);
 		await api.saveDefinition(frontendWith("global.example.com"));
 		const sitePolicy = await api.createNodePolicy(
-			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.homepage))
+			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.coffee))
 				.enabled()
 				.withSource("site.example.com", ["default-src"])
 				.build(),
@@ -704,11 +709,11 @@ test.describe("Node policies: what a request gets", () => {
 		await expect(csp.workspaceTab(WorkspaceTabs.settings)).toBeVisible();
 		await expect(csp.workspaceTab(WorkspaceTabs.effective)).toHaveCount(0);
 
-		await csp.createDraftForSite(TestNodes.testPages);
+		await umbracoUi.page.goto(createUrl(TestPages.journal.contentKey));
 		await csp.workspaceTab(WorkspaceTabs.effective).click();
 		await expect(umbracoUi.page.locator('[data-mark="csp-effective-note"]')).toContainText("not saved yet");
 		const from = umbracoUi.page.locator('[data-mark="csp-effective-from"]');
-		await expect(from).toContainText(`The policy of ${TestNodes.homepage}`);
+		await expect(from).toContainText(`The policy of ${TestNodes.coffee}`);
 		await expect(from.locator("uui-button")).toHaveAttribute("href", new RegExp(sitePolicy.id));
 		await expect(umbracoUi.page.locator('[data-mark="csp-effective-header"]')).toContainText("default-src site.example.com");
 	});
@@ -716,7 +721,7 @@ test.describe("Node policies: what a request gets", () => {
 	test("A policy that is switched off or has no sources sends no header, and the view says so", async ({ umbracoUi, page }) => {
 		const api = new CspApiHelpers(page.request);
 		const policy = await api.createNodePolicy(
-			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.homepage)).enabled().build(),
+			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.coffee)).enabled().build(),
 		);
 		const csp = new CspTestHelpers(umbracoUi);
 
@@ -725,7 +730,7 @@ test.describe("Node policies: what a request gets", () => {
 		const noHeader = umbracoUi.page.locator('[data-mark="csp-effective-no-header"]');
 		await expect(noHeader).toContainText("has no sources yet");
 		await expect(umbracoUi.page.locator('[data-mark="csp-effective-header"]')).toHaveCount(0);
-		expect(await headerOn(page, TestDomains.enGb)).toBeUndefined();
+		expect(await headerOn(page, TestPaths.coffeeEn)).toBeUndefined();
 	});
 });
 
@@ -734,35 +739,35 @@ test.describe("Node policies: switching back to the inherited policy", () => {
 		const api = new CspApiHelpers(page.request);
 		await api.saveDefinition(frontendWith("global.example.com"));
 		const policy = await api.createNodePolicy(
-			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.homepage))
+			CspDefinitionBuilder.nodePolicy(await contentKeyOf(api, TestNodes.coffee))
 				.enabled()
 				.withSource("domain-only.example.com", ["default-src"])
 				.build(),
 		);
 		const csp = new CspTestHelpers(umbracoUi);
-		const headerOnSite = () => headerOn(page, TestDomains.enGb);
+		const headerOnSite = () => headerOn(page, TestPaths.coffeeEn);
 
 		await umbracoUi.page.goto(editUrl(policy.id));
 		await csp.workspaceTab(WorkspaceTabs.settings).click();
 		const summary = csp.workspace().locator('[data-mark="csp-status-summary"]');
 		const toggle = csp.workspace().locator('[data-mark="csp-status-toggle"]');
-		await expect(summary).toHaveText(`This policy applies to ${TestNodes.homepage} and the pages below it.`);
+		await expect(summary).toHaveText(`This policy applies to ${TestNodes.coffee} and the pages below it.`);
 		await expect(toggle).toHaveAttribute("label", "Use this policy");
 
 		// Off: the content gets what it inherits (here the Frontend policy), and the tree marks the policy inactive.
 		await toggle.click();
-		await expect(summary).toContainText(`Requests for ${TestNodes.homepage} and the pages below it get the inherited policy`);
+		await expect(summary).toContainText(`Requests for ${TestNodes.coffee} and the pages below it get the inherited policy`);
 		await expect(toggle).toHaveAttribute("label", "Use the inherited policy");
 		await csp.saveAndExpectSaved();
 		await csp.expandTreeItem(CspConstants.policyTypes.frontend.label);
-		await expect(csp.treeItemByLabel(`${TestNodes.homepage} (inactive)`)).toBeVisible();
+		await expect(csp.treeItemByLabel(`${TestNodes.coffee} (inactive)`)).toBeVisible();
 		expect(await headerOnSite()).toContain("global.example.com");
 		expect(await headerOnSite()).not.toContain("domain-only.example.com");
 
 		// On again: the node policy overrides the Frontend policy.
 		await toggle.click();
 		await csp.save();
-		await expect(csp.treeItemByLabel(TestNodes.homepage)).toBeVisible();
+		await expect(csp.treeItemByLabel(TestNodes.coffee)).toBeVisible();
 		expect(await headerOnSite()).toContain("domain-only.example.com");
 		expect(await headerOnSite()).not.toContain("global.example.com");
 	});

@@ -43,7 +43,7 @@ test.describe("Reporting settings", () => {
 		const csp = new CspTestHelpers(umbracoUi);
 
 		// The draft starts as a copy of the Frontend policy, report-to included.
-		await csp.createDraftForSite(TestNodes.homepage);
+		await csp.createDraftForSite(TestNodes.coffee);
 		await csp.workspaceTab(WorkspaceTabs.settings).click();
 		await csp.workspace().locator('uui-radio[value="none"]').click();
 

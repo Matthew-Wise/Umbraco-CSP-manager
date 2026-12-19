@@ -1,0 +1,28 @@
+﻿@using System.Globalization
+@inherits UmbracoViewPage<ArticleListingPage>
+@{
+    Layout = "master.cshtml";
+    var articles = Model.Children<ArticlePage>()
+        .Where(x => x.IsVisible())
+        .OrderByDescending(x => x.ArticleDate)
+        .ToList();
+}
+<article class="page">
+    <h1 class="page__title">@Model.Name</h1>
+
+    @await Html.GetBlockGridHtmlAsync(Model.MainContent)
+
+    <ul class="card-list">
+        @foreach (var article in articles)
+        {
+            <li class="card">
+                <time class="card__date" datetime="@article.ArticleDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)">@article.ArticleDate.ToString("D", CultureInfo.CurrentCulture)</time>
+                <a class="card__title" href="@article.Url()">@article.Name</a>
+                @if (!string.IsNullOrWhiteSpace(article.ArticleSummary))
+                {
+                    <p>@article.ArticleSummary</p>
+                }
+            </li>
+        }
+    </ul>
+</article>

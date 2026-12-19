@@ -1,0 +1,15 @@
+﻿@using System.Globalization
+@inherits UmbracoViewPage<ArticlePage>
+@{
+    Layout = "master.cshtml";
+}
+<article class="page">
+    <time class="page__date" datetime="@Model.ArticleDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)">@Model.ArticleDate.ToString("D", CultureInfo.CurrentCulture)</time>
+    <h1 class="page__title">@Model.Name</h1>
+    @if (!string.IsNullOrWhiteSpace(Model.ArticleSummary))
+    {
+        <p class="page__lead">@Model.ArticleSummary</p>
+    }
+
+    @await Html.GetBlockGridHtmlAsync(Model.MainContent)
+</article>
