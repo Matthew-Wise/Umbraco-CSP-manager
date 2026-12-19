@@ -220,7 +220,9 @@ public class DefinitionsController : CspManagerControllerBase
 		}
 
 		// One query for the nodes of every policy. A node in the recycle bin still has a name.
-		var nodes = _domainNodes.GetContentNodes(policies.Select(p => p.ContentKey!.Value));
+		var contentKeys = policies.Select(p => p.ContentKey!.Value).ToList();
+		var nodes = _domainNodes.GetContentNodes(contentKeys);
+		var positions = _domainNodes.GetTreePositions(contentKeys);
 		var languages = await GetLanguageIsoCodesAsync();
 
 		var result = policies
@@ -228,6 +230,7 @@ public class DefinitionsController : CspManagerControllerBase
 			{
 				var contentKey = p.ContentKey!.Value;
 				var node = nodes.GetValueOrDefault(contentKey);
+				var position = positions.GetValueOrDefault(contentKey);
 				return new CspApiNodePolicy
 				{
 					Id = p.Id,
@@ -238,6 +241,17 @@ public class DefinitionsController : CspManagerControllerBase
 					AppliesTo = p.AppliesTo,
 					Enabled = p.Enabled,
 					IsOrphaned = IsOrphaned(node, p.Culture, languages),
+					ContentSortOrder = position?.SortOrder,
+					ContentIcon = position?.Icon,
+					Ancestors = position is null
+						? []
+						: [.. position.Ancestors.Select(a => new CspApiContentAncestor
+						{
+							ContentKey = a.Key,
+							ContentName = a.Name,
+							SortOrder = a.SortOrder,
+							Icon = a.Icon,
+						})],
 				};
 			})
 			.OrderBy(p => p.IsOrphaned)

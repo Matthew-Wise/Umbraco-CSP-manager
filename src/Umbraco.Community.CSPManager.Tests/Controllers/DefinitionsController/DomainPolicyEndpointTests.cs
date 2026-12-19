@@ -33,6 +33,7 @@ internal class DomainPolicyEndpointTests : CspManagementApiTest<DefinitionsContr
 	private IContent _siteB;
 	// A page below site A, without a hostname of its own.
 	private IContent _pageA;
+	private IContentType _contentType;
 
 	[SetUp]
 	public async Task SetUpDomains()
@@ -49,6 +50,7 @@ internal class DomainPolicyEndpointTests : CspManagementApiTest<DefinitionsContr
 		contentService.Save(_siteA);
 		_siteB = ContentBuilder.CreateSimpleContent(contentType, "Site B");
 		contentService.Save(_siteB);
+		_contentType = contentType;
 		_pageA = ContentBuilder.CreateSimpleContent(contentType, "Page A", _siteA.Id);
 		contentService.Save(_pageA);
 
@@ -290,6 +292,51 @@ internal class DomainPolicyEndpointTests : CspManagementApiTest<DefinitionsContr
 			Assert.That(policies[1].Inheritance, Is.EqualTo(CspPolicyInheritance.Extend));
 			Assert.That(policies[1].AppliesTo, Is.EqualTo(CspPolicyScope.NodeOnly));
 			Assert.That(policies.Select(p => p.IsOrphaned), Is.All.False);
+		});
+	}
+
+	// The tree places each policy where its content sits in the content tree.
+	[Test]
+	public async Task GetDomainPolicies_GivesEachPolicyItsPlaceInTheContentTree()
+	{
+		var contentService = GetRequiredService<IContentService>();
+		var section = ContentBuilder.CreateSimpleContent(_contentType, "Section", _pageA.Id);
+		contentService.Save(section);
+		await GetRequiredService<IDocumentNavigationManagementService>().RebuildAsync();
+		var site = await _cspService.CreateCspDefinitionForNodeAsync(_siteA.Key, CancellationToken.None);
+		var deep = await _cspService.CreateCspDefinitionForNodeAsync(section.Key, null, CspPolicyInheritance.Extend, CspPolicyScope.NodeOnly, CancellationToken.None);
+		await AuthenticateAsAdminAsync();
+
+		var policies = await GetNodePoliciesAsync();
+		var sitePolicy = policies.Single(p => p.Id == site.Id);
+		var deepPolicy = policies.Single(p => p.Id == deep.Id);
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(sitePolicy.Ancestors, Is.Empty, "a node at the top of the content tree has no ancestors");
+			Assert.That(sitePolicy.ContentSortOrder, Is.EqualTo(_siteA.SortOrder));
+			Assert.That(deepPolicy.Ancestors.Select(a => a.ContentKey), Is.EqualTo(new[] { _siteA.Key, _pageA.Key }), "top first, without the node itself");
+			Assert.That(deepPolicy.Ancestors.Select(a => a.ContentName), Is.EqualTo(new[] { "Site A", "Page A" }));
+			Assert.That(deepPolicy.Ancestors[1].SortOrder, Is.EqualTo(_pageA.SortOrder));
+			Assert.That(deepPolicy.ContentSortOrder, Is.EqualTo(section.SortOrder));
+		});
+	}
+
+	// A node in the recycle bin has no place in the tree: its policy is an orphan.
+	[Test]
+	public async Task GetDomainPolicies_GivesAPolicyWhoseContentIsTrashedNoPlaceInTheContentTree()
+	{
+		var policy = await _cspService.CreateCspDefinitionForNodeAsync(_pageA.Key, null, CspPolicyInheritance.Extend, CspPolicyScope.NodeOnly, CancellationToken.None);
+		GetRequiredService<IContentService>().MoveToRecycleBin(_pageA);
+		await AuthenticateAsAdminAsync();
+
+		var listed = (await GetNodePoliciesAsync()).Single(p => p.Id == policy.Id);
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(listed.IsOrphaned, Is.True);
+			Assert.That(listed.Ancestors, Is.Empty);
+			Assert.That(listed.ContentSortOrder, Is.Null);
 		});
 	}
 
