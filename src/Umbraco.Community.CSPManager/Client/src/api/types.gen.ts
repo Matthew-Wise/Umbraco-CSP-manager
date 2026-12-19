@@ -4,6 +4,13 @@ export type ClientOptions = {
 	baseUrl: 'https://localhost:44370/' | (string & {});
 };
 
+export type CspApiContentAncestor = {
+	contentKey: string;
+	contentName: string;
+	sortOrder: number | string;
+	icon?: null | string;
+};
+
 export type CspApiDefinition = {
 	id: string;
 	enabled: boolean;
@@ -51,6 +58,9 @@ export type CspApiNodePolicy = {
 	appliesTo: CspPolicyScope;
 	enabled: boolean;
 	isOrphaned: boolean;
+	contentSortOrder?: null | number | string;
+	contentIcon?: null | string;
+	ancestors: Array<CspApiContentAncestor>;
 };
 
 export enum CspPolicyInheritance {
