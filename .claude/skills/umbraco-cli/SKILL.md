@@ -5,8 +5,9 @@ description: Connect the Umbraco CLI (@umbraco-cms/mcp-dev) to one of the three 
 
 # Umbraco CLI against the local test sites
 
-The Umbraco Developer MCP server doubles as a CLI: `npx @umbraco-cms/mcp-dev@latest`
-(the `@latest` tag is the 18.x line, matching this repo's Umbraco 18). It reads its
+The Umbraco Developer MCP server doubles as a CLI: `npx @umbraco-cms/mcp-dev@18`
+(the 18.x line, matching this repo's Umbraco 18; `@latest` has moved on to 19.x and warns about
+the version mismatch). It reads its
 connection from a `.env` file, and `--env <path>` picks which one, so each test site
 has its own file in the repo root.
 
@@ -35,7 +36,8 @@ testing, A and B are paired (each one's `appsettings.Development.json` points at
 A cloud session can't reach the user's localhost, so it runs the site itself in the
 background (`ASPNETCORE_ENVIRONMENT=Development dotnet run --project <project> --launch-profile Umbraco.Web.UI &`)
 and waits for `/umbraco/management/api/v1/server/status` to return 200. The SQLite databases
-aren't committed, so a fresh clone installs an empty site. `DevApiUserSeeder` (in the shared
+aren't committed, so a fresh clone installs a new site (the CSP Manager site then imports its two
+sample sites from uSync and seeds their policies; see its `README.md`). `DevApiUserSeeder` (in the shared
 `Umbraco.Community.CSPManager.DevSetup` project) then creates the API user from `TestSite:ApiUser` in `appsettings.Development.json` (the same
 values as the env file), so the CLI can log in straight away.
 
@@ -45,14 +47,14 @@ Run from the repo root, so the relative `--env` path resolves:
 
 ```bash
 # Check the resolved config and which file it came from (secrets masked)
-npx @umbraco-cms/mcp-dev@latest --env .env.csp-manager --debug-config
+npx @umbraco-cms/mcp-dev@18 --env .env.csp-manager --debug-config
 
 # Discover tools, then the arguments one takes
-npx @umbraco-cms/mcp-dev@latest --env .env.csp-manager --list-tools
-npx @umbraco-cms/mcp-dev@latest --env .env.csp-manager --describe-tool <tool-name>
+npx @umbraco-cms/mcp-dev@18 --env .env.csp-manager --list-tools
+npx @umbraco-cms/mcp-dev@18 --env .env.csp-manager --describe-tool <tool-name>
 
 # Call a tool (prints JSON)
-npx @umbraco-cms/mcp-dev@latest --env .env.usync-a --call <tool-name> --call-args '{"id": "..."}'
+npx @umbraco-cms/mcp-dev@18 --env .env.usync-a --call <tool-name> --call-args '{"id": "..."}'
 ```
 
 `--list-tools`, `--describe-tool` and `--debug-config` don't need the site running.

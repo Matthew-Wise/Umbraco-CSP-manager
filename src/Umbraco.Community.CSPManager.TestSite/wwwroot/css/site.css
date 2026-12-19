@@ -1,0 +1,133 @@
+/*
+ * Styles for the two CSP Manager sample sites. Served from the site itself, so 'self' on
+ * style-src covers it. Nothing on these pages uses a style attribute: without 'unsafe-inline'
+ * a policy blocks those.
+ */
+:root {
+	--font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	--font-display: var(--font-body);
+	--colour-text: #1d1d1f;
+	--colour-muted: #5f6368;
+	--colour-background: #ffffff;
+	--colour-surface: #f4f4f5;
+	--colour-accent: #2b59c3;
+	--colour-accent-text: #ffffff;
+	--colour-header: #111827;
+	--colour-header-text: #f9fafb;
+	--radius: 0.5rem;
+	--width: 60rem;
+}
+
+/* Nordlys Coffee Roasters: warm, with a Google Font for headings. */
+.site-nordlys-coffee-roasters {
+	--colour-text: #2b211c;
+	--colour-muted: #6b5a50;
+	--colour-background: #fbf7f2;
+	--colour-surface: #f1e7dc;
+	--colour-accent: #8a4b2a;
+	--colour-header: #2b211c;
+	--colour-header-text: #fbf7f2;
+}
+
+/* Harbourside Live: dark and teal, system fonts only (its policy allows nothing third party). */
+.site-harbourside-live {
+	--colour-text: #0f1f24;
+	--colour-muted: #4a5f66;
+	--colour-background: #f5fafb;
+	--colour-surface: #e1eff1;
+	--colour-accent: #0e7c86;
+	--colour-header: #0b2a33;
+	--colour-header-text: #e1eff1;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+	margin: 0;
+	font-family: var(--font-body);
+	line-height: 1.6;
+	color: var(--colour-text);
+	background: var(--colour-background);
+}
+
+h1, h2, h3, .site-header__brand { font-family: var(--font-display); line-height: 1.2; }
+
+a { color: var(--colour-accent); }
+
+.site-header { background: var(--colour-header); color: var(--colour-header-text); }
+
+.site-header__inner {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 1rem 2rem;
+	max-width: var(--width);
+	margin: 0 auto;
+	padding: 1rem 1.5rem;
+}
+
+.site-header__brand { color: inherit; font-size: 1.35rem; font-weight: 700; text-decoration: none; margin-right: auto; }
+
+.site-nav ul, .language-switch ul { display: flex; flex-wrap: wrap; gap: 1.25rem; margin: 0; padding: 0; list-style: none; }
+.site-nav a, .language-switch a { color: inherit; text-decoration: none; }
+.site-nav a:hover, .site-nav a[aria-current], .language-switch a:hover { text-decoration: underline; text-underline-offset: 0.3em; }
+.language-switch { font-size: 0.875rem; }
+.language-switch a[aria-current] { font-weight: 700; }
+
+.site-main { max-width: var(--width); margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+
+.site-footer { padding: 2rem 1.5rem; text-align: center; color: var(--colour-muted); background: var(--colour-surface); }
+
+.hero { padding: 3rem 0 2rem; }
+.hero__title { margin: 0 0 1rem; font-size: clamp(2rem, 5vw, 3.25rem); }
+.hero__text { margin: 0; max-width: 40rem; font-size: 1.25rem; color: var(--colour-muted); }
+
+.page__title { margin: 0 0 1.5rem; font-size: clamp(1.75rem, 4vw, 2.5rem); }
+.page__date, .card__date { display: block; color: var(--colour-muted); font-size: 0.875rem; }
+.page__lead { font-size: 1.2rem; color: var(--colour-muted); }
+
+.card-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 1rem; margin: 2rem 0 0; padding: 0; list-style: none; }
+.card { padding: 1.25rem; border-radius: var(--radius); background: var(--colour-surface); }
+.card > a, .card__title { font-weight: 700; font-size: 1.1rem; }
+.card p { margin: 0.5rem 0 0; }
+
+/* Block grid: the sizes come from data attributes, not the style attributes of Umbraco's default partials. */
+.umb-block-grid__layout-container { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1.5rem; }
+.umb-block-grid__layout-item { grid-column: span 12; }
+.umb-block-grid__layout-item[data-col-span="6"] { grid-column: span 6; }
+.umb-block-grid__layout-item[data-col-span="4"] { grid-column: span 4; }
+.umb-block-grid__layout-item[data-col-span="3"] { grid-column: span 3; }
+
+.block { margin: 0; }
+.block figcaption { margin-bottom: 0.5rem; font-weight: 600; }
+
+.block--video__frame { position: relative; aspect-ratio: 16 / 9; }
+.block--video iframe, .block--map iframe { width: 100%; border: 0; border-radius: var(--radius); background: var(--colour-surface); }
+.block--video iframe { position: absolute; inset: 0; height: 100%; }
+.block--map iframe { display: block; height: 22rem; margin-bottom: 0.5rem; }
+
+.block--checkout { padding: 1.5rem; border-radius: var(--radius); background: var(--colour-surface); }
+.checkout { display: grid; gap: 1rem; max-width: 28rem; }
+.checkout__field { display: grid; gap: 0.25rem; font-weight: 600; }
+.checkout__field input { font: inherit; padding: 0.6rem 0.75rem; border: 1px solid var(--colour-muted); border-radius: var(--radius); }
+.checkout__card:empty { display: none; }
+.checkout__card { padding: 0.75rem; border: 1px solid var(--colour-muted); border-radius: var(--radius); background: #fff; }
+.checkout__status { margin: 0; color: var(--colour-muted); }
+.checkout__status[data-state="error"] { color: #b3261e; }
+
+.button {
+	justify-self: start;
+	font: inherit;
+	font-weight: 600;
+	padding: 0.6rem 1.5rem;
+	border: 0;
+	border-radius: var(--radius);
+	color: var(--colour-accent-text);
+	background: var(--colour-accent);
+	cursor: pointer;
+}
+.button:disabled { opacity: 0.6; cursor: not-allowed; }
+
+@media (max-width: 40rem) {
+	.umb-block-grid__layout-item[data-col-span] { grid-column: span 12; }
+}

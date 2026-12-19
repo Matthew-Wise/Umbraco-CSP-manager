@@ -1,0 +1,20 @@
+﻿@inherits UmbracoViewPage<ContentPage>
+@{
+    Layout = "master.cshtml";
+    var children = Model.Children().Where(x => x.IsVisible()).ToList();
+}
+<article class="page">
+    <h1 class="page__title">@Model.Name</h1>
+
+    @await Html.GetBlockGridHtmlAsync(Model.MainContent)
+
+    @if (children.Count > 0)
+    {
+        <ul class="card-list">
+            @foreach (var child in children)
+            {
+                <li class="card"><a href="@child.Url()">@child.Name</a></li>
+            }
+        </ul>
+    }
+</article>

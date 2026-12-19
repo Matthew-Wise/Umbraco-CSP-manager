@@ -34,35 +34,59 @@ export const EntityActions = {
 } as const;
 
 /**
- * Hostnames seeded on the test site (uSync/v18/Domains). The homepage is a multilingual site with a
- * hostname per culture; Test Pages, below it, has its own hostname (a nested site).
+ * The two sample sites on the test site (uSync/v18/Content), by the name of their home page: the
+ * content nodes with a hostname.
  */
-export const TestDomains = {
-	enGb: "/en-gb",
-	enUs: "/en-us",
-	hostname: "csp-test.localhost:44370",
-	testPages: "/test-pages",
-} as const;
-
-/** The content nodes those hostnames are assigned to (the sites). */
 export const TestNodes = {
-	homepage: "Homepage",
-	testPages: "Test Pages",
+	/** Nordlys Coffee Roasters: English (en-US) and Danish (da-DK), a hostname per culture. */
+	coffee: "Nordlys Coffee Roasters",
+	/** Harbourside Live: English only, on two hostnames of its own. */
+	events: "Harbourside Live",
 } as const;
 
 /**
- * Pages below Test Pages without a hostname of their own (uSync/v18/Content). `path` is below a
- * hostname of the homepage, e.g. `/en-gb/test-pages/with-nonce`.
+ * The hostnames (Culture and Hostnames) the two sites are seeded with, in the order a fresh site has
+ * them: uSync imports them in alphabetical order.
  */
-export const TestPages = {
-	withNonce: { name: "With Nonce", contentKey: "bc5af91c-f263-4703-8a26-5c94b44518da", path: "/test-pages/with-nonce" },
-	withoutNonce: { name: "Without Nonce", path: "/test-pages/without-nonce" },
+export const TestHostnames = {
+	coffee: ["localhost:44370/da", "localhost:44370"],
+	events: ["events.localhost:44370", "localhost:44370/events"],
 } as const;
 
-/** The languages of the test site (uSync/v18/Languages). */
+/**
+ * Where each site and culture starts on https://localhost:44370, without the trailing slash (a
+ * request adds it). `events.localhost` isn't used: Node can't resolve it everywhere.
+ */
+export const TestPaths = {
+	coffeeEn: "",
+	coffeeDa: "/da",
+	events: "/events",
+} as const;
+
+/** Pages of the coffee site without a hostname of their own. */
+export const TestPages = {
+	/** The article listing: its name is the same in both languages. */
+	journal: {
+		name: "Journal",
+		contentKey: "c7d00eb1-7fc0-4456-b3e0-03d954fc26be",
+		paths: { en: "/journal", da: "/da/journal" },
+	},
+	/** An article below the Journal. */
+	v60Article: {
+		name: "How to Brew with a V60",
+		paths: { en: "/journal/how-to-brew-with-a-v60", da: "/da/journal/saadan-brygger-du-med-v60" },
+	},
+	/** A page next to the Journal. */
+	ourCoffee: {
+		name: "Our Coffee",
+		paths: { en: "/our-coffee", da: "/da/vores-kaffe" },
+	},
+} as const;
+
+/** The languages of the test site (uSync/v18/Languages). en-US is the default. */
 export const TestCultures = {
-	enGb: "en-GB",
-	enUs: "en-US",
+	en: "en-US",
+	da: "da-DK",
 } as const;
 
 /**

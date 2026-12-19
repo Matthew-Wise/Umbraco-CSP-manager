@@ -8,7 +8,7 @@ CSP management package for Umbraco CMS. Monorepo with 3 independently releasable
 src/
 ├── Umbraco.Community.CSPManager/          # Main package (NuGet)
 │   └── Client/                            # TypeScript/Lit frontend
-├── Umbraco.Community.CSPManager.TestSite/ # Dev/testing site (port 44370)
+├── Umbraco.Community.CSPManager.TestSite/ # Dev/testing site (port 44370): two sample sites, see its README
 ├── Umbraco.Community.CSPManager.DevSetup/ # Dev-only helpers shared by the test sites (never packed)
 ├── Umbraco.Community.CSPManager.Tests/    # Unit/integration tests
 ├── Umbraco.Community.CSPManager.Benchmarks/

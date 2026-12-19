@@ -1,0 +1,13 @@
+﻿@inherits UmbracoViewPage<HomePage>
+@{
+    Layout = "master.cshtml";
+}
+<section class="hero">
+    <h1 class="hero__title">@Model.HeroTitle</h1>
+    @if (!string.IsNullOrWhiteSpace(Model.HeroText))
+    {
+        <p class="hero__text">@Model.HeroText</p>
+    }
+</section>
+
+@await Html.GetBlockGridHtmlAsync(Model.MainContent)

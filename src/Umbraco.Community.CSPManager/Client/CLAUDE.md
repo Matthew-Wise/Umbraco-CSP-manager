@@ -17,11 +17,13 @@
 - Playwright needs the test site running on 44370 and a `.env` in this folder (gitignored) with
   `URL=https://localhost:44370`, `UMBRACO_USER_LOGIN=admin@example.com` and
   `UMBRACO_USER_PASSWORD=1234567890`. In a cloud session also set
-  `NO_PROXY=localhost,127.0.0.1,csp-test.localhost` and run `npx playwright test --trace off`.
-- `node-policies.spec.ts` expects these hostnames on the test site: Homepage `/en-gb`, `/en-us`
-  and `csp-test.localhost:44370`, Test Pages `/test-pages`. A fresh test site doesn't have them
-  all, so set them under Culture and Hostnames first. The specs can't import `src/paths.ts` (it
-  needs the backoffice's modules), so they build workspace URLs themselves.
+  `NO_PROXY=localhost,127.0.0.1,events.localhost` and run `npx playwright test --trace off`.
+- The specs use the test site's two sample sites (see the test site's `README.md`), which a fresh
+  test site imports from uSync: Nordlys Coffee Roasters (`localhost:44370` en-US,
+  `localhost:44370/da` da-DK) and Harbourside Live (`localhost:44370/events`,
+  `events.localhost:44370`). Names, hostnames, paths and keys are in `tests/helpers/test-constants.ts`.
+  The specs delete every node policy, including the sample sites' seeded ones. The specs can't
+  import `src/paths.ts` (it needs the backoffice's modules), so they build workspace URLs themselves.
 - `CspApiHelpers` sets up auth cookies and bearer placeholder headers in E2E specs
 - Custom test ID attribute: `data-mark`
 
